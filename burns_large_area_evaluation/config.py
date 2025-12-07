@@ -23,10 +23,10 @@ class Config:
     RM_DUPLICATES_AND_DEGENERATE_FACES = False
     APPLY_LAPLACIAN_FILTER = True
 
-    # --- 硬體設定 ---
+    # --- GPU Used or not ---
     USE_GPU = True
 
-    # --- 視覺化與輸出開關 ---
+    # --- Visualization and Export Setting ---
     VISUALIZE_MESH_RESULT = False  ### Show the final generated mesh
     VISUALIZE_CAM_TRAJECTORY = False  ### Show the final cam trajectory, useful when trying to debug the camera pose shift
     SAVE_CAM_TRAJECTORY_VIDEO = True  ### Save the rendering process and the camera moving as video, suggest set to True
