@@ -1,0 +1,28 @@
+# Ignore all files and sub-folders in the following directories
+# Binary segmentation
+burns_binary_segmentation/saved_models/
+burns_binary_segmentation/archive/
+burns_binary_segmentation/combined_burn_dataset/
+
+# Multiclass segmentation
+burns_multiclass_segmentation/saved_models/
+burns_multiclass_segmentation/annotation-review-results/
+burns_multiclass_segmentation/burn-dataset-with-degree/
+burns_multiclass_segmentation/archive/
+
+# Ignore python cache
+__pycache__/
+
+# Ignore jupyter notebook checkpoints
+.ipynb_checkpoints
+
+# Ignore vscode settings
+.vscode/
+
+# Ignore other large files
+*.pptx
+*.rar
+*.zip
+
+# Ignore environment files
+*.env
