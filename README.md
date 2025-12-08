@@ -84,3 +84,92 @@ This component extends the burn area evaluation to larger body surfaces, which m
   5. Reconstruct a mesh from the TSDF volume.
 - **Video Creation**: A script is included to create a video from a sequence of images.
 - **Configuration**: The project is configurable through a `config.py` file, allowing for easy adjustment of parameters for different datasets and scenarios.
+
+---
+
+## Installation: Open3D with CUDA Support (Windows)
+
+Standard `pip install open3d` on Windows does not support CUDA. To enable GPU acceleration (required for `burns_large_area_evaluation` TSDF fusion), Open3D must be built from source or installed via a custom-built wheel.
+
+### Prerequisites
+
+* **OS**: Windows 10/11 (x64)
+* **GPU**: NVIDIA GPU with CUDA support (e.g., RTX 30xx/40xx)
+* **CUDA Toolkit**: v11.8 (Recommended for compatibility)
+* **Python**: 3.8 - 3.11 (Ensure version matches the build environment)
+
+---
+
+### Option 1: Quick Install (Using Pre-built Wheel)
+
+If you have already compiled Open3D and saved the `.whl` file, you can install it directly without rebuilding.</br>
+*p.s. The pre-built wheel file is provided in the repo, and it's built in the following setup:* </br>
+> - Windows 11 OS
+> - RTX 4060 GPU Laptop
+> - Python=3.10 created using `conda`
+> - Visual Studio 2019
+> - CUDA Toolkit 11.8 from https://developer.nvidia.com/cuda-11-8-0-download-archive
+> - Git installed
+> - CMake=3.26.4 from https://github.com/Kitware/CMake/releases/tag/v3.26.4
+> - retrieve the Open3D repo from https://github.com/isl-org/Open3D
+
+1.  **Install CUDA Toolkit 11.8**: Ensure the CUDA runtime is installed on the target machine.
+2.  **Install Python**: Use the same version used during compilation (e.g., Python 3.10).
+3.  **Install via Pip**:
+    ```bash
+    # Uninstall existing cpu-only version if present
+    pip uninstall open3d -y
+
+    # Install the custom GPU wheel
+    pip install path/to/your_saved_wheel/open3d-0.19.0-cp310-cp310-win_amd64.whl
+    ```
+4.  **Verify Installation**:
+    ```python
+    import open3d as o3d
+    print(o3d.core.cuda.is_available())  # Should return True
+    ```
+
+---
+
+### Option 2: Build from Source (The Hard Way)
+
+If you need to re-compile Open3D (e.g., for a new Python version or GPU architecture), follow these steps strictly to avoid common Windows build errors.
+
+#### 1. Build Tools Requirements
+* **CUDA Toolkit**: Suggest to install v11.8
+* **Visual Studio 2019 (VS16)**: Must install the `"Desktop development with C++"` workload.
+* **CMake**: v3.26 or higher.
+* **Git**: Ensure it is installed.
+
+#### 2. Clone Repository
+Do not download the ZIP. Use git with recursive submodules.</br>
+*Official Tutorial:* https://www.open3d.org/docs/latest/compilation.html#compilation-unix-python
+```bash
+# clone the Open3D repo from official GitHub page
+git clone --recursive [https://github.com/isl-org/Open3D](https://github.com/isl-org/Open3D)
+cd Open3D
+mkdir build
+cd build
+```
+```bash
+# Use this to generate the build the project from source code
+# update the CUDA number based on your CUDA architecture
+# make sure te utf-8 is set, so the later install process will not have Chinese char issue
+cmake -G "Visual Studio 16 2019" -A x64 ^
+      -DBUILD_CUDA_MODULE=ON ^
+      -DCUDA_ARCHITECTURES=89 ^
+      -DBUILD_PYTHON_MODULE=ON ^
+      -DPYTHON_EXECUTABLE="您的Python路徑" ^
+      -DCMAKE_INSTALL_PREFIX="C:\Open3D_Install" ^
+      -DCMAKE_CXX_FLAGS="/utf-8" ^
+      -DCMAKE_C_FLAGS="/utf-8" ^
+      -DCMAKE_BUILD_TYPE=Release ^
+      ..
+```
+```bash
+# install the Open3D and the pybind to enable pip version Open3D
+# highly recommend to set the parellel param based on your PC's capability because the installation time is long
+cmake --build . --config Release --target install --parallel 14
+```
+
+#### After the installation is completed, go and check if the `./Open3D/build/lib/python_package/pip_package/XXXX.whl` wheel file is existed. If yes, then run the `pip install XXXX.whl` to install the CUDA supported Pip version Open3D.
