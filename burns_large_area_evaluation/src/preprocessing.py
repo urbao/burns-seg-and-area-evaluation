@@ -1,5 +1,5 @@
-import numpy as np
 import open3d as o3d
+import numpy as np
 import cv2
 
 ### Apply to the depth raw file (2D)

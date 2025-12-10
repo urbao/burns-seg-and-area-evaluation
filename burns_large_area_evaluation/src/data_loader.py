@@ -1,7 +1,7 @@
+import open3d as o3d
 import cv2
 import numpy as np
 import json
-import open3d as o3d
 from src import preprocessing
 
 class Data_Loader:

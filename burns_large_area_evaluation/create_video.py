@@ -63,8 +63,8 @@ def create_video_from_images(image_folder, target_img, fps=10):
 
 if __name__ == "__main__":
     # Get the current directory where the script is located
-    current_directory = "./data/yu_zheng_no_clothes"
+    current_directory = "./data/yu_hsien"
     target_img = "Depth_Mask.png"
     target_img1 = "color.jpg"
-    create_video_from_images(current_directory, target_img)
-    create_video_from_images(current_directory, target_img1)
+    create_video_from_images(current_directory, target_img, fps=1)
+    create_video_from_images(current_directory, target_img1, fps=1)

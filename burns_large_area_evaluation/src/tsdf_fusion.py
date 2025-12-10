@@ -76,10 +76,14 @@ class TSDFFusion:
             intrinsic_tensor = o3d.core.Tensor(
                 intrinsic_legacy.intrinsic_matrix,
                 dtype=o3d.core.float64,
-                device=self.device,
+                device=o3d.core.Device("CPU:0"),
             )
+
+            extrinsic_inv = np.linalg.inv(extrinsic)
             extrinsic_tensor = o3d.core.Tensor(
-                extrinsic, dtype=o3d.core.float64, device=self.device
+                extrinsic_inv, 
+                dtype=o3d.core.float64, 
+                device=o3d.core.Device("CPU:0")
             )
 
             frustum_block_coords = self.volume.compute_unique_block_coordinates(

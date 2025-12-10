@@ -1,10 +1,9 @@
+import open3d as o3d
 import numpy as np
 import copy
 import csv
-import open3d as o3d
 import cv2
 import time
-import os
 
 
 def visualize_3d_points(points, points_filepath):

@@ -1,5 +1,5 @@
-import os
 import open3d as o3d
+import os
 
 
 class Config:
@@ -9,11 +9,11 @@ class Config:
     # --- Algorithm related parameters ---
     VOXEL_SIZE = 0.002
     ### Truncate the values if it's out of the SDF_TRUNC, meaning only keep the near-surface SDF
-    SDF_TRUNC = 0.01
+    SDF_TRUNC = 0.005
     MASKED_ONLY = False  ### Only reconstruct the masked section
 
     # --- Pre processing parameters ---
-    BILATERAL_FILTER = False
+    BILATERAL_FILTER = True
     CENTROID_DIST_OUTLIERS_FILTER = False
     STATISTICAL_OUTLIERS_FILTER = False
     RADIUS_OUTLIERS_FILTER = False
@@ -27,7 +27,7 @@ class Config:
     USE_GPU = True
 
     # --- Visualization and Export Setting ---
-    VISUALIZE_MESH_RESULT = False  ### Show the final generated mesh
+    VISUALIZE_MESH_RESULT = True  ### Show the final generated mesh
     VISUALIZE_CAM_TRAJECTORY = False  ### Show the final cam trajectory, useful when trying to debug the camera pose shift
     SAVE_CAM_TRAJECTORY_VIDEO = True  ### Save the rendering process and the camera moving as video, suggest set to True
 

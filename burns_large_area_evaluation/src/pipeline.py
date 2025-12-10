@@ -1,7 +1,7 @@
+import open3d as o3d
 import os
 import glob
 from tqdm import tqdm
-import open3d as o3d
 import numpy as np
 import trimesh
 
@@ -119,7 +119,7 @@ class ReconstructionPipeline:
             tsdf_solver.integrate(depth_img, color_img, intrinsic, extrinsic, depth_scale=1.0)
         
         self.final_mesh = tsdf_solver.extract_mesh()
-
+    
     def export_results(self):
         """Step 4: Export and visualize the results"""
         if self.final_mesh is None:
