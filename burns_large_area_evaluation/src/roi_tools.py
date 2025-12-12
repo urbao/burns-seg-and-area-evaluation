@@ -14,7 +14,9 @@ class ROITools:
       - '3D' (Standard spatial cropping)
     """
 
-    def __init__(self, mesh_filepath: str, mode: str = "3D"):  # 1. 預設模式改為 "3D"
+    def __init__(
+        self, mesh_filepath: str, mode: str = "3D"
+    ):  # 1. Default mode set to "3D"
         """
         Initializes the ROITools instance.
 
@@ -22,7 +24,7 @@ class ROITools:
             mesh_filepath (str): Path to the 3D mesh file.
             mode (str): Selection mode ('FLATTEN' or '3D').
         """
-        if mode not in ["3D", "FLATTEN"]:  # 2. 移除 SEED 模式檢查
+        if mode not in ["3D", "FLATTEN"]:  # 2. Removed SEED mode check
             raise ValueError(f"Invalid mode: {mode}. Must be '3D' or 'FLATTEN'.")
 
         self.mesh_filepath = mesh_filepath
@@ -87,16 +89,15 @@ class ROITools:
         Opens the interactive window, guides the user, and loads the saved selection result.
         NOTE: Due to Open3D version limitations, the user MUST press 'S' to save cropped.ply.
         """
-        default_crop_name = "cropped.ply"
-
+        default_crop_name = "cropped_1.ply"
         print(f"--- MANUAL ROI ({self.mode} MODE) Instructions ---")
-        # 🚨 關鍵提示：明確告知使用者必須按下 S 鍵
+        # 🚨 Key tip: Explicitly tell the user they must press the S key
         print(
-            ">> 操作: [K] 鍵進入選取模式 -> 拖曳滑鼠選擇區域 -> [C] 鍵裁切 -> [S] 鍵儲存 (cropped.ply) -> [Q] 鍵退出."
+            ">> Operation: Press [K] to enter selection mode -> Drag mouse to select region -> Press [C] to crop -> Press [S] to save (cropped.ply) -> Press [Q] to exit."
         )
-        print(">> 必須手動按下 [S] 鍵儲存裁切結果！")
+        print(">> You MUST manually press the [S] key to save the cropped result!")
 
-        # 開啟視覺化視窗 (使用兼容性最好的函式形式)
+        # Open visualization window (using the most compatible function form)
         o3d.visualization.draw_geometries_with_editing(
             [pcd],
             window_name=f"Manual ROI ({self.mode}) - Select(K) -> Crop(C) -> SAVE(S)",
@@ -107,24 +108,24 @@ class ROITools:
         # Load the selected point cloud
         print("\n[Info] Checking for saved selection file...")
 
-        # 檢查檔案是否存在，如果不存在，讓使用者有機會重新儲存
+        # Check if the file exists, if not, allow the user a chance to re-save or input the correct filename
         if not os.path.exists(default_crop_name):
             print(
-                f"[Warning] '{default_crop_name}' 未立即找到。這表示您可能沒有按下 [S] 鍵或是儲存為其他檔名。"
+                f"[Warning] '{default_crop_name}' not found immediately. This means you likely did not press [S] or saved it under a different name."
             )
-            user_in = input(">> 或輸入剛才儲存檔名: ").strip()
+            user_in = input(">> Or enter the filename you just saved: ").strip()
             if user_in:
                 default_crop_name = user_in
 
         if not os.path.exists(default_crop_name):
-            # 如果嘗試後檔案仍然不存在，則報錯中止
+            # If the file still doesn't exist after the attempt, raise an error and abort
             raise FileNotFoundError("[Error] Selection file not found. Aborting.")
 
         self.cropped_pcd = o3d.io.read_point_cloud(default_crop_name)
         if not self.cropped_pcd.has_points():
             raise ValueError("[Error] Selection is empty.")
 
-        # 清理邏輯仍然保留在 run_roi_process 的 finally 區塊。
+        # The cleanup logic remains in the finally block of run_roi_process.
 
     # --- Internal Method: FLATTEN/3D Mode Processing ---
     def _process_selection_spatial(self) -> o3d.geometry.TriangleMesh:
@@ -166,10 +167,66 @@ class ROITools:
 
         return final_mesh
 
+    # --- Internal Method: Keep Largest Component ---
+    def _keep_largest_component(
+        self, mesh: o3d.geometry.TriangleMesh
+    ) -> o3d.geometry.TriangleMesh:
+        """Analyzes connected components and returns only the largest one."""
+        print("[Info] Analyzing connected components to keep the largest mesh...")
+
+        # Find all connected triangle clusters
+        with o3d.utility.VerbosityContextManager(o3d.utility.VerbosityLevel.Error):
+            triangle_clusters, cluster_n_triangles, cluster_area = (
+                mesh.cluster_connected_triangles()
+            )
+
+        if len(cluster_n_triangles) == 0:
+            return mesh  # Might be an empty mesh, return as is
+
+        # Find the index of the cluster with the most triangles
+        largest_cluster_idx = np.argmax(cluster_n_triangles)
+
+        # Get the array of all triangle IDs
+        triangle_clusters = np.asarray(triangle_clusters)
+
+        # Filter out the triangle indices belonging to the largest cluster
+        triangles_to_keep_indices = np.where(triangle_clusters == largest_cluster_idx)[
+            0
+        ]
+
+        # Fix: Manually construct a new mesh using the filtered triangle indices,
+        # since select_by_index is for vertices, not triangles.
+        vertices = np.asarray(mesh.vertices)
+        triangles = np.asarray(mesh.triangles)
+
+        # Select the triangles we want to keep using the indices
+        selected_triangles = triangles[triangles_to_keep_indices, :]
+
+        # Create the new mesh from the original vertices and the selected triangles
+        largest_mesh = o3d.geometry.TriangleMesh(
+            o3d.utility.Vector3dVector(vertices),
+            o3d.utility.Vector3iVector(selected_triangles),
+        )
+
+        # --- 修正點：複製顏色 ---
+        if mesh.has_vertex_colors():
+            largest_mesh.vertex_colors = mesh.vertex_colors
+            print("[Info] Vertex colors successfully copied to the new mesh.")
+        # ----------------------
+
+        # Clean up unreferenced vertices (這一步會自動移除未被保留三角形引用的頂點)
+        largest_mesh.remove_unreferenced_vertices()
+        print(
+            f"[Info] Kept component with {len(triangles_to_keep_indices)} triangles out of {len(mesh.triangles)} total."
+        )
+
+        return largest_mesh
+
     # --- Public Method: Execute ROI Pipeline ---
     def run_roi_process(self):
         """Executes the complete ROI selection, processing, and saving pipeline."""
         default_crop_name = "cropped_1.ply"
+        default_json_name = "cropped_1.json"
 
         try:
             # 1. Load and repair the mesh
@@ -179,12 +236,16 @@ class ROITools:
             pcd = self._prepare_for_visualization()
 
             # 3. Interactive selection and result loading
-            # 執行後，cropped.ply 應該存在
+            # After execution, cropped.ply should exist
             self._interactive_selection(pcd)
 
             # 4. Process selection based on mode
-            # 由於只剩下 3D 和 FLATTEN 模式，直接調用 _process_selection_spatial
+            # Since only 3D and FLATTEN modes remain, directly call _process_selection_spatial
             final_mesh = self._process_selection_spatial()
+
+            ### only save the largest connected mesh, so the floating submesh will be removed
+            if len(final_mesh.triangles) > 0:
+                final_mesh = self._keep_largest_component(final_mesh)
 
             # 5. Visualize and save the result
             print(f"[Info] Final Mesh has {len(final_mesh.triangles)} triangles.")
@@ -206,7 +267,9 @@ class ROITools:
             print(f"\n[Critical Error] An unexpected error occurred: {e}")
 
         finally:
-            # 4. 確保無論發生什麼錯誤或使用者是否儲存，都刪除 temporary file
+            # 4. Ensure that the temporary file is deleted regardless of error or user save choice
             if os.path.exists(default_crop_name):
                 os.remove(default_crop_name)
                 print(f"[Cleanup] Removed temporary file: {default_crop_name}")
+            if os.path.exists(default_json_name):
+                os.remove(default_json_name)
