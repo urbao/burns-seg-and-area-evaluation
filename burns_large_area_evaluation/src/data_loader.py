@@ -2,6 +2,7 @@ import open3d as o3d
 import cv2
 import numpy as np
 import json
+import os
 from src import preprocessing
 
 class Data_Loader:
@@ -50,9 +51,12 @@ class Data_Loader:
 
     def _loadmask(self):
         """Load the mask (binary image)."""
-        return cv2.imdecode(
-            np.fromfile(self.mask_file_path, dtype=np.uint8), cv2.IMREAD_GRAYSCALE
-        )
+        if os.path.exists(self.mask_file_path):
+            return cv2.imdecode(
+                np.fromfile(self.mask_file_path, dtype=np.uint8), cv2.IMREAD_GRAYSCALE
+            )
+        else:
+            return None
 
     def _load_depth(self):
         """Load the depth image and apply preprocessing."""

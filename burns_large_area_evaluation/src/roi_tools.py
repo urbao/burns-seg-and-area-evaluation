@@ -4,6 +4,8 @@ import os
 from scipy.spatial import cKDTree
 from typing import Optional
 
+from src import utils
+
 
 class ROITools:
     """
@@ -253,6 +255,9 @@ class ROITools:
             o3d.visualization.draw_geometries(
                 [final_mesh], window_name="Final Result", mesh_show_back_face=True
             )
+
+            # show the final_mesh area
+            print(f"Final ROI Size(cm^2): {final_mesh.get_surface_area()}")
 
             save_choice = input(">> Save this result? (y/n): ").strip().lower()
             if save_choice == "y":
