@@ -235,10 +235,33 @@ def compute_surface_area(mesh):
     return mesh.area * 10000  # Convert m² to cm²
 
 
-def export_mesh(mesh, output_path):
+def export_mesh_as_obj(mesh, output_path):
     """Export the mesh to an OBJ file."""
     if mesh is None:
         raise ValueError("Mesh has not been generated. Call generate_mesh() first.")
+    mesh.export(output_path)
+    return
+
+
+def export_mesh_as_glb(mesh, output_path):
+    """Export the mesh to an GLB file, because this is the current known best way to show colorful 3D model in Powerpoint slide"""
+    if mesh is None:
+        raise ValueError("Mesh has not been generated. Call generate_mash() first.")
+    colors = mesh.visual.vertex_colors
+    # We only take the first 3 columns (R, G, B) and ignore Alpha (transparency) for now
+    rgb_float = colors[:, :3] / 255.0
+
+    # FIX: Apply Gamma Correction (sRGB -> Linear)
+    # This "darkens" the values so they look correct when PowerPoint lights them up.
+    rgb_linear = np.power(rgb_float, 4.0)
+
+    # Convert back to 0-255 integers
+    colors[:, :3] = (rgb_linear * 255).astype(np.uint8)
+
+    # Apply the new colors to the mesh
+    mesh.visual.vertex_colors = colors
+
+    # Export as GLB
     mesh.export(output_path)
     return
 

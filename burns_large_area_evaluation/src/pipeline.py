@@ -8,6 +8,7 @@ import trimesh
 ### our modules
 from src import data_loader, utils, registration, tsdf_fusion, preprocessing
 
+
 class ReconstructionPipeline:
     def __init__(self, config):
         """
@@ -15,24 +16,32 @@ class ReconstructionPipeline:
         """
         self.cfg = config
         self.loaders = []
-        self.pcds = [] # Downsampling point clouds
+        self.pcds = []  # Downsampling point clouds
         self.pose_graph = None
         self.final_mesh = None
-        
+
         self.use_gpu = self.cfg.check_gpu()
 
     def load_data(self):
         """Step 1: load the necessary data"""
         valid_dirs = sorted(
-            [d for d in glob.glob(os.path.join(self.cfg.ROOT_FOLDER, "*")) if os.path.isdir(d)]
+            [
+                d
+                for d in glob.glob(os.path.join(self.cfg.ROOT_FOLDER, "*"))
+                if os.path.isdir(d)
+            ]
         )
         print(f"Found {len(valid_dirs)} frames. Loading...")
         print(f"[Info] Bilateral filter: {self.cfg.BILATERAL_FILTER}")
-        print(f"[Info] Centroid distance outliers filter: {self.cfg.CENTROID_DIST_OUTLIERS_FILTER}")
-        print(f"[Info] Statistical outliers filter: {self.cfg.STATISTICAL_OUTLIERS_FILTER}")
+        print(
+            f"[Info] Centroid distance outliers filter: {self.cfg.CENTROID_DIST_OUTLIERS_FILTER}"
+        )
+        print(
+            f"[Info] Statistical outliers filter: {self.cfg.STATISTICAL_OUTLIERS_FILTER}"
+        )
         print(f"[Info] Radius outliers filter: {self.cfg.RADIUS_OUTLIERS_FILTER}")
         print(f"[Info] DBScan outliers filter: {self.cfg.DBSCAN_OUTLIERS_FILTER}")
-        
+
         for dirpath in tqdm(valid_dirs):
             try:
                 loader = data_loader.Data_Loader(
@@ -51,26 +60,33 @@ class ReconstructionPipeline:
                 pcd.points = o3d.utility.Vector3dVector(points)
                 pcd.colors = o3d.utility.Vector3dVector(colors)
 
-                ### Call the preprocessing.py defined functions to pre-process the point clouds                
+                ### Call the preprocessing.py defined functions to pre-process the point clouds
                 if self.cfg.CENTROID_DIST_OUTLIERS_FILTER:
-                    pcd = preprocessing.centroid_distance_outliers_filter(pcd, percentile=95)
-                
+                    pcd = preprocessing.centroid_distance_outliers_filter(
+                        pcd, percentile=95
+                    )
+
                 if self.cfg.STATISTICAL_OUTLIERS_FILTER:
-                    pcd = preprocessing.statistical_outliers_filter(pcd, k=50, std_ratio=1.0)
-                
+                    pcd = preprocessing.statistical_outliers_filter(
+                        pcd, k=50, std_ratio=1.0
+                    )
+
                 if self.cfg.RADIUS_OUTLIERS_FILTER:
-                    pcd = preprocessing.radius_outliers_filter(pcd, nb_points=16, radius=0.05)
+                    pcd = preprocessing.radius_outliers_filter(
+                        pcd, nb_points=16, radius=0.05
+                    )
 
                 if self.cfg.DBSCAN_OUTLIERS_FILTER:
-                    pcd = preprocessing.DBSCAN_outliers_filter(pcd, eps=0.02, min_points=10)
-
+                    pcd = preprocessing.DBSCAN_outliers_filter(
+                        pcd, eps=0.02, min_points=10
+                    )
 
                 pcd = preprocessing.voxel_downsampling(pcd, self.cfg.VOXEL_SIZE)
                 self.pcds.append(pcd)
 
             except Exception as e:
                 print(f"Error loading {dirpath}: {e}")
-        
+
         if len(self.pcds) < 2:
             raise ValueError("Not enough frames to reconstruct.")
 
@@ -85,41 +101,45 @@ class ReconstructionPipeline:
             voxel_size=self.cfg.VOXEL_SIZE, use_gpu=self.use_gpu
         )
         self.pose_graph = reg_solver.optimize_pose_graph(self.pcds)
-        
+
         ### Visualize or save the camera trajectory based on the user's preference
         intrinsic = self.loaders[0].get_open3d_intrinsic()
-        
+
         if self.cfg.VISUALIZE_CAM_TRAJECTORY:
             utils.visualize_camera_trajectory(self.pose_graph, self.pcds, intrinsic)
-            
+
         if self.cfg.SAVE_CAM_TRAJECTORY_VIDEO:
             vid_path = os.path.join(self.cfg.ROOT_FOLDER, "cam_trajectory.mp4")
-            utils.save_reconstruction_video(self.pose_graph, self.pcds, intrinsic, vid_path)
+            utils.save_reconstruction_video(
+                self.pose_graph, self.pcds, intrinsic, vid_path
+            )
 
     def run_fusion(self):
         """Step 3: Implement the TSDF Fusion"""
         print(f"Starting Fusion (GPU={self.use_gpu})...")
         #### The tsdf_solver will basically automatically decide to use either CPU or GPU version of TSDF Fusion
         tsdf_solver = tsdf_fusion.TSDFFusion(
-            voxel_size=self.cfg.VOXEL_SIZE, 
-            sdf_trunc=self.cfg.SDF_TRUNC, 
-            use_gpu=self.use_gpu
+            voxel_size=self.cfg.VOXEL_SIZE,
+            sdf_trunc=self.cfg.SDF_TRUNC,
+            use_gpu=self.use_gpu,
         )
-        
+
         intrinsic = self.loaders[0].get_open3d_intrinsic()
 
-        ### Iterate each camera pose, and for that position, rendering the depth and color image into the 
+        ### Iterate each camera pose, and for that position, rendering the depth and color image into the
         ### TSDF Volume based on the intrinsic and extrinsic
         for i, loader in enumerate(tqdm(self.loaders, desc="Integrating Mesh")):
             extrinsic = self.pose_graph.nodes[i].pose
             #### Get the depth and color image for the TSDF Fusion (rendering process)
             depth_img = loader.get_depth_image_o3d()
             color_img = loader.get_color_image_o3d()
-            
-            tsdf_solver.integrate(depth_img, color_img, intrinsic, extrinsic, depth_scale=1.0)
-        
+
+            tsdf_solver.integrate(
+                depth_img, color_img, intrinsic, extrinsic, depth_scale=1.0
+            )
+
         self.final_mesh = tsdf_solver.extract_mesh()
-    
+
     def export_results(self):
         """Step 4: Export and visualize the results"""
         if self.final_mesh is None:
@@ -145,17 +165,18 @@ class ReconstructionPipeline:
         if self.cfg.APPLY_LAPLACIAN_FILTER:
             print("Applying Laplacian Filter...")
             trimesh.smoothing.filter_laplacian(mesh_export, iterations=3)
-
-
-        output_path = os.path.join(self.cfg.ROOT_FOLDER, "final_mesh.obj")
-        utils.export_mesh(mesh_export, output_path)
-        
-        area = utils.compute_surface_area(mesh_export)
-        print(f"Done! Saved to {output_path}")
-        print(f"Total Surface Area: {area:.2f} cm²")
-
         if self.cfg.VISUALIZE_MESH_RESULT:
             utils.visualize_mesh(mesh_export, "Result")
+
+        ### Save the reconstructed result
+        output_obj_path = os.path.join(self.cfg.ROOT_FOLDER, "final_mesh.obj")
+        output_glb_path = os.path.join(self.cfg.ROOT_FOLDER, "final_mesh.glb")
+        utils.export_mesh_as_obj(mesh_export, output_obj_path)
+        utils.export_mesh_as_glb(mesh_export, output_glb_path)
+
+        area = utils.compute_surface_area(mesh_export)
+        print(f"Done! Saved to {output_obj_path}")
+        print(f"Total Surface Area: {area:.2f} cm²")
 
     def run_all(self):
         """Execute all the steps"""

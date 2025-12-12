@@ -4,7 +4,7 @@ import os
 
 class Config:
     # --- Setup the data folder ---
-    ROOT_FOLDER = r"./data/yu_zheng_with_clothes/"
+    ROOT_FOLDER = r"./data/yu_zheng_arm_moving/"
 
     # --- Algorithm related parameters ---
     VOXEL_SIZE = 0.002
