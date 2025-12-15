@@ -11,7 +11,7 @@ clear;
 close all;
 
 %%% set root path
-root_path = './';
+root_path = './data/10x10_square/20251215_165402';
 
 %%% this code will traverse the whole sub-folders under the root_path, 
 %%% if there're files called Env.png, stop and let user select the mask
