@@ -4,12 +4,12 @@ import os
 
 class Config:
     # --- Setup the data folder ---
-    ROOT_FOLDER = r"./data/yu_zheng_arm_moving/"
+    ROOT_FOLDER = r"./data/14x14_square/trial2/"
 
     # --- Algorithm related parameters ---
-    VOXEL_SIZE = 0.002
+    VOXEL_SIZE = 0.001
     ### Truncate the values if it's out of the SDF_TRUNC, meaning only keep the near-surface SDF
-    SDF_TRUNC = 0.005
+    SDF_TRUNC = 0.004
     MASKED_ONLY = False  ### Only reconstruct the masked section
 
     # --- Pre processing parameters ---

@@ -257,7 +257,7 @@ class ROITools:
             )
 
             # show the final_mesh area
-            print(f"Final ROI Size(cm^2): {final_mesh.get_surface_area()}")
+            print(f"Final ROI Size(cm^2): {final_mesh.get_surface_area()*10000}")
 
             save_choice = input(">> Save this result? (y/n): ").strip().lower()
             if save_choice == "y":

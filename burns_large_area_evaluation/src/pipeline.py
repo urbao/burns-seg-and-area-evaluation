@@ -164,7 +164,9 @@ class ReconstructionPipeline:
             mesh_export.process()
         if self.cfg.APPLY_LAPLACIAN_FILTER:
             print("Applying Laplacian Filter...")
-            trimesh.smoothing.filter_laplacian(mesh_export, iterations=3)
+            trimesh.smoothing.filter_laplacian(
+                mesh_export, iterations=3, volume_constraint=False
+            )
         if self.cfg.VISUALIZE_MESH_RESULT:
             utils.visualize_mesh(mesh_export, "Result")
 
