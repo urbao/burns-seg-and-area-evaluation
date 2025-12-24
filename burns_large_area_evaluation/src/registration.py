@@ -83,7 +83,11 @@ class PointCloudRegistration:
                     estimation,
                 )
 
-                return result.transformation.cpu().numpy(), result.inlier_rmse
+                return (
+                    result.transformation.cpu().numpy(),
+                    result.inlier_rmse,
+                    result.fitness,
+                )
 
             except Exception as e:
                 print(f"GPU ICP Failed: {e}. Switching to CPU for this pair.")
@@ -136,6 +140,7 @@ class PointCloudRegistration:
         voxel_radius = [self.voxel_size * 5, self.voxel_size]  # 只做兩層就好，節省時間
         max_iter = [50, 30]
         final_rmse = 0.0
+        final_fitness = 0.0
 
         for scale in range(2):
             iter = max_iter[scale]
@@ -165,12 +170,13 @@ class PointCloudRegistration:
                 )
                 current_transformation = result_icp.transformation
                 final_rmse = result_icp.inlier_rmse
+                final_fitness = result_icp.fitness
             except RuntimeError:
                 # 如果這層失敗了，就保留上一層的結果，不要崩潰
                 print(f"Warning: Colored ICP failed at scale {radius}. Skipping.")
                 pass
 
-        return current_transformation, final_rmse
+        return current_transformation, final_rmse, final_fitness
 
     def optimize_pose_graph(self, pcds):
         # Pose Graph 優化本身運算量不大，統一在 CPU 執行以簡化代碼
@@ -185,7 +191,11 @@ class PointCloudRegistration:
             source = pcds[i + 1]
             target = pcds[i]
 
-            transformation, _ = self.pairwise_registration(source, target)
+            transformation, final_rmse, final_fitness = self.pairwise_registration(
+                source, target
+            )
+            print(f"final rmse: {final_rmse:.3f}")
+            print(f"final fitness: {final_fitness:.3f}")
 
             odometry = np.dot(odometry, transformation)
             pose_graph.nodes.append(o3d.pipelines.registration.PoseGraphNode(odometry))
