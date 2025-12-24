@@ -178,39 +178,66 @@ class PointCloudRegistration:
 
         return current_transformation, final_rmse, final_fitness
 
-    def optimize_pose_graph(self, pcds):
-        # Pose Graph 優化本身運算量不大，統一在 CPU 執行以簡化代碼
-        # 但 pairwise_registration 會根據設定使用 GPU
+    def optimize_pose_graph(self, pcds, fitness_threshold):
         pose_graph = o3d.pipelines.registration.PoseGraph()
         odometry = np.identity(4)
+        # 第一個點雲 (第 0 幀) 永遠加入
         pose_graph.nodes.append(o3d.pipelines.registration.PoseGraphNode(odometry))
 
-        print(f"Running Registration (GPU={self.use_gpu})...")
+        print(
+            f"Running Registration (GPU={self.use_gpu}, Threshold={fitness_threshold})..."
+        )
+
+        # last_pcd_idx: 原始 pcds 列表中的索引
+        # last_node_idx: pose_graph.nodes 列表中的索引 (目前只有一個 node，所以 index 是 0)
+        accepted_indices = [0]  # 第 0 幀永遠會被接受
+        last_pcd_idx = 0
+        last_node_idx = 0
 
         for i in tqdm(range(len(pcds) - 1), desc="Registration"):
             source = pcds[i + 1]
-            target = pcds[i]
+            target = pcds[last_pcd_idx]  # 與上一個「成功接受」的點雲配準
 
             transformation, final_rmse, final_fitness = self.pairwise_registration(
                 source, target
             )
-            print(f"final rmse: {final_rmse:.3f}")
-            print(f"final fitness: {final_fitness:.3f}")
 
-            odometry = np.dot(odometry, transformation)
+            if final_fitness < fitness_threshold:
+                # 這裡不更新 last_pcd_idx，下一輪迴圈會讓 i+2 繼續跟舊的 target 比對
+                continue
+
+            # 配準成功
+            print(
+                f"Frame {i+1} -> {last_pcd_idx} | Fitness: {final_fitness:.3f} | RMSE: {final_rmse:.3f}"
+            )
+
+            # 更新 Odometry: 基於 Pose Graph 中上一個有效節點的 Pose
+            odometry = np.dot(pose_graph.nodes[last_node_idx].pose, transformation)
             pose_graph.nodes.append(o3d.pipelines.registration.PoseGraphNode(odometry))
 
+            # 計算資訊矩陣
             information_matrix = (
                 o3d.pipelines.registration.get_information_matrix_from_point_clouds(
                     source, target, self.voxel_size * 1.5, transformation
                 )
             )
 
+            # 建立邊：連接新節點與上一個節點
+            current_node_idx = len(pose_graph.nodes) - 1
             pose_graph.edges.append(
                 o3d.pipelines.registration.PoseGraphEdge(
-                    i + 1, i, transformation, information_matrix, uncertain=False
+                    current_node_idx,
+                    last_node_idx,
+                    transformation,
+                    information_matrix,
+                    uncertain=False,
                 )
             )
+
+            # --- 重要更新 ---
+            last_pcd_idx = i + 1  # 更新原始點雲索引
+            last_node_idx = current_node_idx  # 更新 Pose Graph 節點索引
+            accepted_indices.append(last_pcd_idx)  # 記錄這幀被成功加入
 
         print("Optimizing Pose Graph...")
         option = o3d.pipelines.registration.GlobalOptimizationOption(
@@ -226,4 +253,4 @@ class PointCloudRegistration:
             option,
         )
 
-        return pose_graph
+        return pose_graph, accepted_indices

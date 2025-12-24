@@ -4,13 +4,14 @@ import os
 
 class Config:
     # --- Setup the data folder ---
-    ROOT_FOLDER = r"./data/14x14_square/trial2/"
+    ROOT_FOLDER = r"./data/20251223_154529"
 
     # --- Algorithm related parameters ---
     VOXEL_SIZE = 0.001
     ### Truncate the values if it's out of the SDF_TRUNC, meaning only keep the near-surface SDF
     SDF_TRUNC = 0.004
     MASKED_ONLY = False  ### Only reconstruct the masked section
+    MIN_ALLOWED_FITNESS = 0.5  ### only add the frame if the registration fitness value is above the threshold
 
     # --- Pre processing parameters ---
     BILATERAL_FILTER = True

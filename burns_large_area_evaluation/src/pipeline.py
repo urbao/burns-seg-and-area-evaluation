@@ -19,6 +19,7 @@ class ReconstructionPipeline:
         self.pcds = []  # Downsampling point clouds
         self.pose_graph = None
         self.final_mesh = None
+        self.accepted_indices = None
 
         self.use_gpu = self.cfg.check_gpu()
 
@@ -100,7 +101,9 @@ class ReconstructionPipeline:
         reg_solver = registration.PointCloudRegistration(
             voxel_size=self.cfg.VOXEL_SIZE, use_gpu=self.use_gpu
         )
-        self.pose_graph = reg_solver.optimize_pose_graph(self.pcds)
+        self.pose_graph, self.accepted_indices = reg_solver.optimize_pose_graph(
+            self.pcds, self.cfg.MIN_ALLOWED_FITNESS
+        )
 
         ### Visualize or save the camera trajectory based on the user's preference
         intrinsic = self.loaders[0].get_open3d_intrinsic()
@@ -128,9 +131,14 @@ class ReconstructionPipeline:
 
         ### Iterate each camera pose, and for that position, rendering the depth and color image into the
         ### TSDF Volume based on the intrinsic and extrinsic
-        for i, loader in enumerate(tqdm(self.loaders, desc="Integrating Mesh")):
-            extrinsic = self.pose_graph.nodes[i].pose
-            #### Get the depth and color image for the TSDF Fusion (rendering process)
+        for node_idx, pcd_idx in enumerate(
+            tqdm(self.accepted_indices, desc="Integrating Mesh")
+        ):
+            # node_idx 對應 pose_graph 裡的節點
+            # pcd_idx 對應 loaders 裡的原始資料
+            loader = self.loaders[pcd_idx]
+            extrinsic = self.pose_graph.nodes[node_idx].pose
+
             depth_img = loader.get_depth_image_o3d()
             color_img = loader.get_color_image_o3d()
 
