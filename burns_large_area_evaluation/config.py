@@ -3,15 +3,42 @@ import os
 
 
 class Config:
+    # --- the input data type ---
+    ### valid options: `continuous`, `non-continuous`
+    ### continuous: the input RGB-D between each other is frame by frame like a stream, therefore, using the TSDF fusion to reconstruct.
+    ### non-continuous: the input RGB-D between each other is discrete, meaning the data count will be small and not continous in the camera position.
+    ### Thefore, using the RANSAC, FPFH, SIFT... to detect keypoint and implement the multi-view registration to reconstruce the final point cloud.
+    INPUT_MODE = "non-continous"
+
+    # --- Reconstruction Method Parameters [NEW] ---
+    ### Options: "TSDF" (Default, for fusion) or "Poisson" (Screened Poisson Surface Reconstruction)
+    RECONSTRUCTION_METHOD = "Poisson"
+
+    ### Poisson specific parameters
+    POISSON_DEPTH = 9  # Depth of the octree (higher = more detail but more noise)
+    POISSON_MIN_DENSITY = 0.1  # Remove low density vertices (filtering bubbles)
+
+    # --- non-continous mode reconstruction parameters ---
+    FEATURE_EXTRACT = "auto"  ## valid options: `SIFT`, `ORB`, `FPFH`, and `auto`. The default `auto` utilizes the hybrid method for 2D and 3D feature extraction
+    ### RANSAC Parameters
+    ### Distance threshold for RANSAC (usually 1.5x - 2x voxel size for FPFH, slightly larger for SIFT)
+    RANSAC_DISTANCE_THRESHOLD = 0.025  # 1.5cm
+    RANSAC_MAX_ITER = 4000000  # High iteration count for robustness [cite: 254, 680]
+    RANSAC_CONFIDENCE = 0.999  # 99.9% confidence
+
+    ### Feature Specifics
+    FPFH_RADIUS_NORMAL = 0.01  # 1cm for normal estimation
+    FPFH_RADIUS_FEATURE = 0.02  # 2cm for FPFH scope
+
     # --- Setup the data folder ---
-    ROOT_FOLDER = r"./data/20251223_154529"
+    ROOT_FOLDER = "./data/discrete/"
 
     # --- Algorithm related parameters ---
     VOXEL_SIZE = 0.001
     ### Truncate the values if it's out of the SDF_TRUNC, meaning only keep the near-surface SDF
-    SDF_TRUNC = 0.004
+    SDF_TRUNC = 0.005
     MASKED_ONLY = False  ### Only reconstruct the masked section
-    MIN_ALLOWED_FITNESS = 0.5  ### only add the frame if the registration fitness value is above the threshold
+    MIN_ALLOWED_FITNESS = 0.4  ### only add the frame if the registration fitness value is above the threshold
 
     # --- Pre processing parameters ---
     BILATERAL_FILTER = True
@@ -31,6 +58,7 @@ class Config:
     VISUALIZE_MESH_RESULT = True  ### Show the final generated mesh
     VISUALIZE_CAM_TRAJECTORY = False  ### Show the final cam trajectory, useful when trying to debug the camera pose shift
     SAVE_CAM_TRAJECTORY_VIDEO = True  ### Save the rendering process and the camera moving as video, suggest set to True
+    VISUALIZE_FEATURE_EXTRACTION = False  ### If True, will pop up a window showing detected keypoints for each frame during extraction
 
     @staticmethod
     def check_gpu():

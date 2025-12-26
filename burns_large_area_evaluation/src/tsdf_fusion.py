@@ -50,7 +50,7 @@ class TSDFFusion:
         color_image_legacy,  # [新增] 傳入 Open3D Color Image
         intrinsic_legacy,
         extrinsic,
-        depth_scale=10000.0,
+        depth_scale=1.0,
         depth_trunc=0.3,
     ):
         """
@@ -81,9 +81,7 @@ class TSDFFusion:
 
             extrinsic_inv = np.linalg.inv(extrinsic)
             extrinsic_tensor = o3d.core.Tensor(
-                extrinsic_inv, 
-                dtype=o3d.core.float64, 
-                device=o3d.core.Device("CPU:0")
+                extrinsic_inv, dtype=o3d.core.float64, device=o3d.core.Device("CPU:0")
             )
 
             frustum_block_coords = self.volume.compute_unique_block_coordinates(
