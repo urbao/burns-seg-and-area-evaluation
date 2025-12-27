@@ -4,11 +4,11 @@ import os
 
 class Config:
     # --- the input data type ---
-    ### valid options: `continuous`, `non-continuous`
-    ### continuous: the input RGB-D between each other is frame by frame like a stream, therefore, using the TSDF fusion to reconstruct.
-    ### non-continuous: the input RGB-D between each other is discrete, meaning the data count will be small and not continous in the camera position.
+    ### valid options: `sequential`, `global registration`
+    ### sequential: the input RGB-D between each other is frame by frame like a stream, therefore, using the TSDF fusion to reconstruct.
+    ### global registration: the input RGB-D between each other is not sequential, meaning the data count will be small and not continous in the camera position.
     ### Thefore, using the RANSAC, FPFH, SIFT... to detect keypoint and implement the multi-view registration to reconstruce the final point cloud.
-    INPUT_MODE = "non-continous"
+    INPUT_MODE = "global registration"
 
     # --- Reconstruction Method Parameters [NEW] ---
     ### Options: "TSDF" (Default, for fusion) or "Poisson" (Screened Poisson Surface Reconstruction)

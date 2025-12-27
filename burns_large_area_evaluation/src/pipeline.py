@@ -10,7 +10,7 @@ import copy
 from src import data_loader, utils, registration, tsdf_fusion, preprocessing
 
 
-class ReconstructionPipelineContinousMode:
+class SequentialReconstruction:
     def __init__(self, config):
         """
         Init the pipeline object, and pass the config
@@ -197,7 +197,7 @@ class ReconstructionPipelineContinousMode:
         self.export_results()
 
 
-class ReconstructionPipelineNonContinousMode:
+class GlobalRegistrationReconstruction:
     """
     Implements the Robust 3D Reconstruction pipeline for non-continuous (wide-baseline) data.
     Based on Wang et al. (2014).

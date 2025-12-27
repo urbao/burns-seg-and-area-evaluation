@@ -1,7 +1,7 @@
 from config import Config
 from src.pipeline import (
-    ReconstructionPipelineContinousMode,
-    ReconstructionPipelineNonContinousMode,
+    SequentialReconstruction,
+    GlobalRegistrationReconstruction,
 )
 import os
 
@@ -9,15 +9,15 @@ import os
 def main():
     cfg = Config()
 
-    if cfg.INPUT_MODE == "continous":
-        continuousPipeline = ReconstructionPipelineContinousMode(cfg)
-        continuousPipeline.run_all()
-    elif cfg.INPUT_MODE == "non-continous":
-        nonContinuousPipeline = ReconstructionPipelineNonContinousMode(cfg)
-        nonContinuousPipeline.run_all()
+    if cfg.INPUT_MODE == "sequential":
+        pipeline = SequentialReconstruction(cfg)
+        pipeline.run_all()
+    elif cfg.INPUT_MODE == "global registration":
+        pipeline = GlobalRegistrationReconstruction(cfg)
+        pipeline.run_all()
     else:
         print(
-            f"[ERROR] Unknown {cfg.INPUT_MODE} is not supported\nOnly either `continous` or `non-continous` mode is supported."
+            f"[ERROR] Unknown {cfg.INPUT_MODE} is not supported\nOnly either `sequential` or `global registration` mode is supported."
         )
 
 
