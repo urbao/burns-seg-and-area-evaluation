@@ -13,9 +13,7 @@ def visualize_3d_points(points, points_filepath):
     pcd.points = o3d.utility.Vector3dVector(points)
 
     # Display the point cloud with a title in the window name
-    o3d.visualization.draw_geometries(
-        [pcd], window_name=f"3D Point Cloud - {points_filepath}", width=800, height=600
-    )
+    o3d.visualization.draw_geometries([pcd], window_name=f"3D Point Cloud - {points_filepath}", width=800, height=600)
     return
 
 
@@ -101,15 +99,11 @@ def visualize_camera_trajectory(pose_graph, pcds, intrinsic, step=5):
         vis_geometries.append(frustum)
 
     # 顯示
-    o3d.visualization.draw_geometries(
-        vis_geometries, window_name="Debug: Camera Trajectory"
-    )
+    o3d.visualization.draw_geometries(vis_geometries, window_name="Debug: Camera Trajectory")
     return
 
 
-def save_reconstruction_video(
-    pose_graph, pcds, intrinsic, output_filename="reconstruction_process.mp4"
-):
+def save_reconstruction_video(pose_graph, pcds, intrinsic, output_filename="reconstruction_process.mp4"):
     """
     Generate a video showing the progressive reconstruction process.
     """

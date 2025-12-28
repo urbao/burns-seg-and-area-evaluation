@@ -5,9 +5,7 @@ import re
 
 def get_subdirectories(parent_dir):
     """Gets a sorted list of numerical subdirectories."""
-    subdirectories = [
-        d for d in os.listdir(parent_dir) if os.path.isdir(os.path.join(parent_dir, d))
-    ]
+    subdirectories = [d for d in os.listdir(parent_dir) if os.path.isdir(os.path.join(parent_dir, d))]
     # Filter for directories that are numbers
     subdirectories = [d for d in subdirectories if re.match(r"^\d+$", d)]
     # Sort numerically
@@ -63,7 +61,7 @@ def create_video_from_images(image_folder, target_img, fps=10):
 
 if __name__ == "__main__":
     # Get the current directory where the script is located
-    current_directory = "./data/box_with_side"
+    current_directory = "./data/sequential"
     # target_img = "Depth_Mask.png"
     target_img1 = "color.jpg"
     # create_video_from_images(current_directory, target_img, fps=1)

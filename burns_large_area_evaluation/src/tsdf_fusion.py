@@ -11,11 +11,7 @@ class TSDFFusion:
         self.voxel_size = voxel_size
         self.sdf_trunc = sdf_trunc
         self.use_gpu = use_gpu
-        self.device = (
-            o3d.core.Device("CUDA:0")
-            if (use_gpu and o3d.core.cuda.is_available())
-            else o3d.core.Device("CPU:0")
-        )
+        self.device = o3d.core.Device("CUDA:0") if (use_gpu and o3d.core.cuda.is_available()) else o3d.core.Device("CPU:0")
 
         if self.use_gpu:
             if not o3d.core.cuda.is_available():
@@ -59,9 +55,7 @@ class TSDFFusion:
         if self.use_gpu:
             # --- GPU 流程 ---
             depth_np = np.asarray(depth_image_legacy)
-            depth_tensor = o3d.t.geometry.Image(
-                o3d.core.Tensor(depth_np, device=self.device)
-            )
+            depth_tensor = o3d.t.geometry.Image(o3d.core.Tensor(depth_np, device=self.device))
 
             # [修改] 處理顏色
             # Open3D Tensor TSDF 預期顏色為 Float32 (0.0~1.0)
@@ -69,9 +63,7 @@ class TSDFFusion:
             if color_np.dtype == np.uint8:
                 color_np = color_np.astype(np.float32) / 255.0
 
-            color_tensor = o3d.t.geometry.Image(
-                o3d.core.Tensor(color_np, device=self.device)
-            )
+            color_tensor = o3d.t.geometry.Image(o3d.core.Tensor(color_np, device=self.device))
 
             intrinsic_tensor = o3d.core.Tensor(
                 intrinsic_legacy.intrinsic_matrix,
@@ -80,9 +72,7 @@ class TSDFFusion:
             )
 
             extrinsic_inv = np.linalg.inv(extrinsic)
-            extrinsic_tensor = o3d.core.Tensor(
-                extrinsic_inv, dtype=o3d.core.float64, device=o3d.core.Device("CPU:0")
-            )
+            extrinsic_tensor = o3d.core.Tensor(extrinsic_inv, dtype=o3d.core.float64, device=o3d.core.Device("CPU:0"))
 
             frustum_block_coords = self.volume.compute_unique_block_coordinates(
                 depth_tensor,

@@ -27,9 +27,7 @@ class FeatureExtractor:
         pcd_temp = copy.deepcopy(pcd)
 
         # Estimate normals if not already present (required for FPFH)
-        pcd_temp.estimate_normals(
-            o3d.geometry.KDTreeSearchParamHybrid(radius=radius_normal, max_nn=30)
-        )
+        pcd_temp.estimate_normals(o3d.geometry.KDTreeSearchParamHybrid(radius=radius_normal, max_nn=30))
 
         # Compute FPFH features
         fpfh = o3d.pipelines.registration.compute_fpfh_feature(
@@ -38,9 +36,7 @@ class FeatureExtractor:
         )
         return pcd_temp, fpfh
 
-    def _project_keypoints_to_3d(
-        self, kps, des, depth_img, intrinsic_matrix, depth_scale=1.0
-    ):
+    def _project_keypoints_to_3d(self, kps, des, depth_img, intrinsic_matrix, depth_scale=1.0):
         """
         Helper function to back-project 2D keypoints to 3D space using depth map.
         """
@@ -106,15 +102,11 @@ class FeatureExtractor:
             return None, None
 
         if visualize:
-            vis_img = cv2.drawKeypoints(
-                color_img, kps, None, flags=cv2.DRAW_MATCHES_FLAGS_DRAW_RICH_KEYPOINTS
-            )
+            vis_img = cv2.drawKeypoints(color_img, kps, None, flags=cv2.DRAW_MATCHES_FLAGS_DRAW_RICH_KEYPOINTS)
         else:
             vis_img = None
 
-        pcd, feat = self._project_keypoints_to_3d(
-            kps, des, depth_img, intrinsic_matrix, depth_scale=1.0
-        )
+        pcd, feat = self._project_keypoints_to_3d(kps, des, depth_img, intrinsic_matrix, depth_scale=1.0)
         return pcd, feat, vis_img
 
     def compute_orb(self, color_img, depth_img, intrinsic_matrix, visualize=False):
@@ -130,12 +122,8 @@ class FeatureExtractor:
             return None, None
 
         if visualize:
-            vis_img = cv2.drawKeypoints(
-                color_img, kps, None, color=(0, 255, 0), flags=0
-            )
+            vis_img = cv2.drawKeypoints(color_img, kps, None, color=(0, 255, 0), flags=0)
         else:
             vis_img = None
-        pcd, feat = self._project_keypoints_to_3d(
-            kps, des, depth_img, intrinsic_matrix, depth_img=1.0
-        )
+        pcd, feat = self._project_keypoints_to_3d(kps, des, depth_img, intrinsic_matrix, depth_img=1.0)
         return pcd, feat, vis_img

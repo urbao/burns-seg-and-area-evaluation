@@ -6,16 +6,10 @@ class PairwiseRegistration:
     def __init__(self, voxel_size=0.002, use_gpu=False):
         self.voxel_size = voxel_size
         self.use_gpu = use_gpu
-        self.device = (
-            o3d.core.Device("CUDA:0")
-            if (use_gpu and o3d.core.cuda.is_available())
-            else o3d.core.Device("CPU:0")
-        )
+        self.device = o3d.core.Device("CUDA:0") if (use_gpu and o3d.core.cuda.is_available()) else o3d.core.Device("CPU:0")
 
         if self.use_gpu and not o3d.core.cuda.is_available():
-            print(
-                "[Warning] GPU requested but not available. Registration falling back to CPU."
-            )
+            print("[Warning] GPU requested but not available. Registration falling back to CPU.")
             self.use_gpu = False
             self.device = o3d.core.Device("CPU:0")
 
@@ -23,12 +17,8 @@ class PairwiseRegistration:
         # use the open3d.t.pipelines.registration.xxx to do the coarse-to-fine multiscale geoemtry and color alignment
         if self.use_gpu:
             try:
-                source_t = o3d.t.geometry.PointCloud.from_legacy(
-                    source_legacy, device=self.device
-                )
-                target_t = o3d.t.geometry.PointCloud.from_legacy(
-                    target_legacy, device=self.device
-                )
+                source_t = o3d.t.geometry.PointCloud.from_legacy(source_legacy, device=self.device)
+                target_t = o3d.t.geometry.PointCloud.from_legacy(target_legacy, device=self.device)
 
                 if not source_legacy.has_normals():
                     source_t.estimate_normals(max_nn=30, radius=self.voxel_size * 2)
@@ -36,31 +26,19 @@ class PairwiseRegistration:
                     target_t.estimate_normals(max_nn=30, radius=self.voxel_size * 2)
 
                 # coarse to fine: from 10*voxel_size to voxel_size
-                voxel_sizes = o3d.utility.DoubleVector(
-                    [self.voxel_size * 10, self.voxel_size * 5, self.voxel_size]
-                )
+                voxel_sizes = o3d.utility.DoubleVector([self.voxel_size * 10, self.voxel_size * 5, self.voxel_size])
                 max_distances = o3d.utility.DoubleVector([v * 2.0 for v in voxel_sizes])
 
                 criteria_list = [
-                    o3d.t.pipelines.registration.ICPConvergenceCriteria(
-                        relative_fitness=1e-6, relative_rmse=1e-6, max_iteration=50
-                    ),
-                    o3d.t.pipelines.registration.ICPConvergenceCriteria(
-                        relative_fitness=1e-6, relative_rmse=1e-6, max_iteration=30
-                    ),
-                    o3d.t.pipelines.registration.ICPConvergenceCriteria(
-                        relative_fitness=1e-6, relative_rmse=1e-6, max_iteration=14
-                    ),
+                    o3d.t.pipelines.registration.ICPConvergenceCriteria(relative_fitness=1e-6, relative_rmse=1e-6, max_iteration=50),
+                    o3d.t.pipelines.registration.ICPConvergenceCriteria(relative_fitness=1e-6, relative_rmse=1e-6, max_iteration=30),
+                    o3d.t.pipelines.registration.ICPConvergenceCriteria(relative_fitness=1e-6, relative_rmse=1e-6, max_iteration=14),
                 ]
 
-                current_transform = o3d.core.Tensor(
-                    np.eye(4), dtype=o3d.core.float64, device=self.device
-                )
+                current_transform = o3d.core.Tensor(np.eye(4), dtype=o3d.core.float64, device=self.device)
 
                 # leverage both geomtry and color information for alignment
-                estimation = (
-                    o3d.t.pipelines.registration.TransformationEstimationForColoredICP()
-                )
+                estimation = o3d.t.pipelines.registration.TransformationEstimationForColoredICP()
 
                 # perform the multi-scale ICP
                 result = o3d.t.pipelines.registration.multi_scale_icp(
@@ -89,12 +67,8 @@ class PairwiseRegistration:
         target_coarse = target_legacy.voxel_down_sample(self.voxel_size * 5)
 
         radius_normal = self.voxel_size * 10
-        source_coarse.estimate_normals(
-            o3d.geometry.KDTreeSearchParamHybrid(radius=radius_normal, max_nn=30)
-        )
-        target_coarse.estimate_normals(
-            o3d.geometry.KDTreeSearchParamHybrid(radius=radius_normal, max_nn=30)
-        )
+        source_coarse.estimate_normals(o3d.geometry.KDTreeSearchParamHybrid(radius=radius_normal, max_nn=30))
+        target_coarse.estimate_normals(o3d.geometry.KDTreeSearchParamHybrid(radius=radius_normal, max_nn=30))
 
         try:
             geometric_radius = self.voxel_size * 20
@@ -125,12 +99,8 @@ class PairwiseRegistration:
             source_down = source_legacy.voxel_down_sample(radius)
             target_down = target_legacy.voxel_down_sample(radius)
 
-            source_down.estimate_normals(
-                o3d.geometry.KDTreeSearchParamHybrid(radius=radius * 2, max_nn=30)
-            )
-            target_down.estimate_normals(
-                o3d.geometry.KDTreeSearchParamHybrid(radius=radius * 2, max_nn=30)
-            )
+            source_down.estimate_normals(o3d.geometry.KDTreeSearchParamHybrid(radius=radius * 2, max_nn=30))
+            target_down.estimate_normals(o3d.geometry.KDTreeSearchParamHybrid(radius=radius * 2, max_nn=30))
 
             try:
                 # performs the colored ICP twice for finetune purpose
@@ -140,9 +110,7 @@ class PairwiseRegistration:
                     radius * 1.5,
                     current_transformation,
                     o3d.pipelines.registration.TransformationEstimationForColoredICP(),
-                    o3d.pipelines.registration.ICPConvergenceCriteria(
-                        relative_fitness=1e-6, relative_rmse=1e-6, max_iteration=iter
-                    ),
+                    o3d.pipelines.registration.ICPConvergenceCriteria(relative_fitness=1e-6, relative_rmse=1e-6, max_iteration=iter),
                 )
                 current_transformation = result_icp.transformation
                 final_rmse = result_icp.inlier_rmse

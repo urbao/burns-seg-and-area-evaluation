@@ -22,28 +22,14 @@ class BasePipeline(ABC):
 
     def load_data(self):
         # try to capture all the directory under the ROOT_FOLDER
-        valid_dirs = sorted(
-            [
-                d
-                for d in glob.glob(os.path.join(self.cfg.ROOT_FOLDER, "*"))
-                if os.path.isdir(d)
-            ]
-        )
+        valid_dirs = sorted([d for d in glob.glob(os.path.join(self.cfg.ROOT_FOLDER, "*")) if os.path.isdir(d)])
         # show the log
         print(f"Found {len(valid_dirs)} frames. Loading...")
         print(f"[Info] Bilateral filter: {self.cfg.Preprocessing.BILATERAL_FILTER}")
-        print(
-            f"[Info] Centroid distance outliers filter: {self.cfg.Preprocessing.CENTROID_DIST_OUTLIERS_FILTER}"
-        )
-        print(
-            f"[Info] Statistical outliers filter: {self.cfg.Preprocessing.STATISTICAL_OUTLIERS_FILTER}"
-        )
-        print(
-            f"[Info] Radius outliers filter: {self.cfg.Preprocessing.RADIUS_OUTLIERS_FILTER}"
-        )
-        print(
-            f"[Info] DBScan outliers filter: {self.cfg.Preprocessing.DBSCAN_OUTLIERS_FILTER}"
-        )
+        print(f"[Info] Centroid distance outliers filter: {self.cfg.Preprocessing.CENTROID_DIST_OUTLIERS_FILTER}")
+        print(f"[Info] Statistical outliers filter: {self.cfg.Preprocessing.STATISTICAL_OUTLIERS_FILTER}")
+        print(f"[Info] Radius outliers filter: {self.cfg.Preprocessing.RADIUS_OUTLIERS_FILTER}")
+        print(f"[Info] DBScan outliers filter: {self.cfg.Preprocessing.DBSCAN_OUTLIERS_FILTER}")
         print(f"[Info] 3D Reconstruction: {self.cfg.Reconstruction.METHOD}")
 
         # laod all the data int the valid_dirs
@@ -67,24 +53,16 @@ class BasePipeline(ABC):
 
                 # apply the preprocessing-filter based on the configuration
                 if self.cfg.Preprocessing.CENTROID_DIST_OUTLIERS_FILTER:
-                    pcd = preprocessing.centroid_distance_outliers_filter(
-                        pcd, percentile=95
-                    )
+                    pcd = preprocessing.centroid_distance_outliers_filter(pcd, percentile=95)
 
                 if self.cfg.Preprocessing.STATISTICAL_OUTLIERS_FILTER:
-                    pcd = preprocessing.statistical_outliers_filter(
-                        pcd, k=50, std_ratio=1.0
-                    )
+                    pcd = preprocessing.statistical_outliers_filter(pcd, k=50, std_ratio=1.0)
 
                 if self.cfg.Preprocessing.RADIUS_OUTLIERS_FILTER:
-                    pcd = preprocessing.radius_outliers_filter(
-                        pcd, nb_points=16, radius=0.05
-                    )
+                    pcd = preprocessing.radius_outliers_filter(pcd, nb_points=16, radius=0.05)
 
                 if self.cfg.Preprocessing.DBSCAN_OUTLIERS_FILTER:
-                    pcd = preprocessing.DBSCAN_outliers_filter(
-                        pcd, eps=0.02, min_points=10
-                    )
+                    pcd = preprocessing.DBSCAN_outliers_filter(pcd, eps=0.02, min_points=10)
 
                 # apply the voxel downsampling to reduce the computation complexity
                 pcd = preprocessing.voxel_downsampling(pcd, self.cfg.General.VOXEL_SIZE)

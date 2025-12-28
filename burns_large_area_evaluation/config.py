@@ -4,15 +4,15 @@ import os
 
 class Config:
     # --- Input and General Settings ---
-    INPUT_MODE = "sequential"  # 'sequential' or 'non-sequential'
-    ROOT_FOLDER = "./data/trial2/"
+    INPUT_MODE = "non-sequential"  # 'sequential' or 'non-sequential'
+    ROOT_FOLDER = "./data/multi-view/"
     USE_GPU = True
 
     class General:
-        VOXEL_SIZE = 0.002  # unit: m
-        SDF_TRUNC = 0.006  # unit: m
+        VOXEL_SIZE = 0.001  # unit: m
+        SDF_TRUNC = 0.004  # unit: m
         MASKED_ONLY = False  # only set to true if we want to use the masked point cloud to reconstruct
-        ICP_FITNESS_LIMIT = 0.4  # drop those frames whose fitness is below this threshold, meaning the frame might be corrupted
+        ICP_FITNESS_LIMIT = 0.0  # drop those frames whose fitness is below this threshold, meaning the frame might be corrupted
         RANSAC_FITNESS_LIMIT = 0.6  # switch to FPFH for keypoint detection if the RANSAC fitness is below this threshold (only work iff INPUT_MODE is non-sequential and FEATURE_EXTRACT is auto)
 
     class Preprocessing:
@@ -23,9 +23,7 @@ class Config:
         DBSCAN_OUTLIERS_FILTER = False
 
     class Postprocessing:
-        RM_DUPLICATES_AND_DEGENERATE_FACES = (
-            True  # make the reconstructed object cleaner by removing extra mesh
-        )
+        RM_DUPLICATES_AND_DEGENERATE_FACES = False  # make the reconstructed object cleaner by removing extra mesh
         APPLY_LAPLACIAN_FILTER = True  # make the generated mesh smoother
 
     class Reconstruction:

@@ -28,38 +28,28 @@ class SequentialPipeline(BasePipeline):
         last_node_idx = 0
 
         """run the pairwise registration"""
-        pairwise_reg = PairwiseRegistration(
-            voxel_size=self.cfg.General.VOXEL_SIZE, use_gpu=self.use_gpu
-        )
+        pairwise_reg = PairwiseRegistration(voxel_size=self.cfg.General.VOXEL_SIZE, use_gpu=self.use_gpu)
 
         for i in tqdm(range(len(self.pcds) - 1), desc="Registration"):
             source = self.pcds[i + 1]
             target = self.pcds[last_pcd_idx]
 
-            transformation, final_rmse, final_fitness = pairwise_reg.register(
-                source, target
-            )
+            transformation, final_rmse, final_fitness = pairwise_reg.register(source, target)
 
             if final_fitness < self.cfg.General.ICP_FITNESS_LIMIT:
-                tqdm.write(
-                    f"[Warning] Frame {i+1} registration failed (Fitness: {final_fitness:.3f})"
-                )
+                tqdm.write(f"[Warning] Frame {i+1} registration failed (Fitness: {final_fitness:.3f})")
                 continue
 
-            tqdm.write(
-                f"Frame {i+1} -> {last_pcd_idx} | Fitness: {final_fitness:.3f} | RMSE: {final_rmse:.3f}"
-            )
+            tqdm.write(f"Frame {i+1} -> {last_pcd_idx} | Fitness: {final_fitness:.3f} | RMSE: {final_rmse:.3f}")
 
             odometry = np.dot(pose_graph.nodes[last_node_idx].pose, transformation)
             pose_graph.nodes.append(o3d.pipelines.registration.PoseGraphNode(odometry))
 
-            information_matrix = (
-                o3d.pipelines.registration.get_information_matrix_from_point_clouds(
-                    source,
-                    target,
-                    self.cfg.General.VOXEL_SIZE * 1.5,
-                    transformation,
-                )
+            information_matrix = o3d.pipelines.registration.get_information_matrix_from_point_clouds(
+                source,
+                target,
+                self.cfg.General.VOXEL_SIZE * 1.5,
+                transformation,
             )
 
             current_node_idx = len(pose_graph.nodes) - 1
@@ -107,9 +97,7 @@ class SequentialPipeline(BasePipeline):
 
         if self.cfg.Visualization.SAVE_CAM_TRAJECTORY_VIDEO:
             vid_path = os.path.join(self.cfg.ROOT_FOLDER, "cam_trajectory.mp4")
-            utils.save_reconstruction_video(
-                self.pose_graph, self.pcds, intrinsic, vid_path
-            )
+            utils.save_reconstruction_video(self.pose_graph, self.pcds, intrinsic, vid_path)
 
     # perform the TSDF fusion
     def run_fusion(self):
@@ -122,17 +110,13 @@ class SequentialPipeline(BasePipeline):
 
         intrinsic = self.loaders[0].get_open3d_intrinsic()
 
-        for node_idx, pcd_idx in enumerate(
-            tqdm(self.accepted_indices, desc="Integrating Mesh")
-        ):
+        for node_idx, pcd_idx in enumerate(tqdm(self.accepted_indices, desc="Integrating Mesh")):
             loader = self.loaders[pcd_idx]
             extrinsic = self.pose_graph.nodes[node_idx].pose
 
             depth_img = loader.get_depth_image_o3d()
             color_img = loader.get_color_image_o3d()
 
-            tsdf_solver.integrate(
-                depth_img, color_img, intrinsic, extrinsic, depth_scale=1.0
-            )
+            tsdf_solver.integrate(depth_img, color_img, intrinsic, extrinsic, depth_scale=1.0)
 
         self.final_mesh = tsdf_solver.extract_mesh()

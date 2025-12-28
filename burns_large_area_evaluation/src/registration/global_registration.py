@@ -25,41 +25,35 @@ class GlobalRegistration:
             )
 
             if fitness > params["ransac_fitness_limit"]:
-                tqdm.write(f"[Auto] SIFT successful")
+                tqdm.write(f"[Auto] SIFT successful with {fitness:.3f} fitness")
                 return trans
 
-            tqdm.write(
-                f"[Auto] SIFT fitness low ({fitness:.3f}). Fallback to FPFH (Geometry)..."
-            )
+            tqdm.write(f"[Auto] SIFT fitness low ({fitness:.3f}). Fallback to FPFH (Geometry)...")
             trans, fitness = self._run_ransac_geometry(
                 source_loader,
                 target_loader,
                 params,
             )
-            tqdm.write(f"[Auto] FPFH successful")
+            tqdm.write(f"[Auto] FPFH successful with {fitness:.3f} fitness")
             return trans
 
         # SIFT mode (2D)
         elif method == "SIFT":
-            trans, _ = self._run_ransac_visual(
-                source_loader, target_loader, "SIFT", params, do_vis
-            )
-            tqdm.write(f"[Info] SIFT successful")
+            trans, fitness = self._run_ransac_visual(source_loader, target_loader, "SIFT", params, do_vis)
+            tqdm.write(f"[Info] SIFT successful with {fitness:.3f} fitness")
             return trans
 
         # ORB mode (2D)
         elif method == "ORB":
-            trans, _ = self._run_ransac_visual(
-                source_loader, target_loader, "ORB", params, do_vis
-            )
-            tqdm.write(f"[Info] ORB successful")
+            trans, fitness = self._run_ransac_visual(source_loader, target_loader, "ORB", params, do_vis)
+            tqdm.write(f"[Info] ORB successful with {fitness:.3f} fitness")
             return trans
 
         # FPFH mode (3D)
         elif method == "FPFH":
-            trans, _ = self._run_ransac_geometry(source_loader, target_loader, params)
+            trans, fitness = self._run_ransac_geometry(source_loader, target_loader, params)
+            tqdm.write(f"[Info] FPFH successful with {fitness:.3f} fitness")
             return trans
-        tqdm.write(f"[Info] FPFH successful")
         return np.identity(4)
 
     # performs the 2D keypoint detection either by SIFT or ORB
@@ -81,21 +75,15 @@ class GlobalRegistration:
                 visualize=visualize,
             )
         else:
-            src_pcd, src_f, src_img = self.feat_extractor.compute_orb(
-                src_ldr.color_image, src_ldr.depth_image, src_K, visualize=visualize
-            )
-            tgt_pcd, tgt_f, tgt_img = self.feat_extractor.compute_orb(
-                tgt_ldr.color_image, tgt_ldr.depth_image, tgt_K, visualize=visualize
-            )
+            src_pcd, src_f, src_img = self.feat_extractor.compute_orb(src_ldr.color_image, src_ldr.depth_image, src_K, visualize=visualize)
+            tgt_pcd, tgt_f, tgt_img = self.feat_extractor.compute_orb(tgt_ldr.color_image, tgt_ldr.depth_image, tgt_K, visualize=visualize)
 
         if src_pcd is None or tgt_pcd is None:
             return np.identity(4), 0.0
 
         # display the keypoint detection results by user's preference
         if visualize:
-            self._show_side_by_side(
-                src_img, tgt_img, f"{algo} Detected: Left(Src) vs Right(Tgt)"
-            )
+            self._show_side_by_side(src_img, tgt_img, f"{algo} Detected: Left(Src) vs Right(Tgt)")
 
         # execute the RANSAC based on the keypoint detection to find the most reliable transformation matrix
         result = o3d.pipelines.registration.registration_ransac_based_on_feature_matching(
@@ -105,19 +93,13 @@ class GlobalRegistration:
             tgt_f,
             mutual_filter=True,
             max_correspondence_distance=p["ransac_thresh"],
-            estimation_method=o3d.pipelines.registration.TransformationEstimationPointToPoint(
-                False
-            ),
+            estimation_method=o3d.pipelines.registration.TransformationEstimationPointToPoint(False),
             ransac_n=3,
             checkers=[
                 o3d.pipelines.registration.CorrespondenceCheckerBasedOnEdgeLength(0.9),
-                o3d.pipelines.registration.CorrespondenceCheckerBasedOnDistance(
-                    p["ransac_thresh"]
-                ),
+                o3d.pipelines.registration.CorrespondenceCheckerBasedOnDistance(p["ransac_thresh"]),
             ],
-            criteria=o3d.pipelines.registration.RANSACConvergenceCriteria(
-                p["max_iter"], p["confidence"]
-            ),
+            criteria=o3d.pipelines.registration.RANSACConvergenceCriteria(p["max_iter"], p["confidence"]),
         )
         return result.transformation, result.fitness
 
@@ -125,12 +107,8 @@ class GlobalRegistration:
     def _run_ransac_geometry(self, src_ldr, tgt_ldr, p):
         src_pts, _ = src_ldr.get_valid_point_clouds()
         tgt_pts, _ = tgt_ldr.get_valid_point_clouds()
-        src_pcd = o3d.geometry.PointCloud(
-            o3d.utility.Vector3dVector(src_pts)
-        ).voxel_down_sample(self.voxel_size)
-        tgt_pcd = o3d.geometry.PointCloud(
-            o3d.utility.Vector3dVector(tgt_pts)
-        ).voxel_down_sample(self.voxel_size)
+        src_pcd = o3d.geometry.PointCloud(o3d.utility.Vector3dVector(src_pts)).voxel_down_sample(self.voxel_size)
+        tgt_pcd = o3d.geometry.PointCloud(o3d.utility.Vector3dVector(tgt_pts)).voxel_down_sample(self.voxel_size)
 
         src_pcd, src_fpfh = self.feat_extractor.compute_fpfh(
             src_pcd,
@@ -150,19 +128,13 @@ class GlobalRegistration:
             tgt_fpfh,
             mutual_filter=True,
             max_correspondence_distance=p["ransac_thresh"],
-            estimation_method=o3d.pipelines.registration.TransformationEstimationPointToPoint(
-                False
-            ),
+            estimation_method=o3d.pipelines.registration.TransformationEstimationPointToPoint(False),
             ransac_n=3,
             checkers=[
                 o3d.pipelines.registration.CorrespondenceCheckerBasedOnEdgeLength(0.9),
-                o3d.pipelines.registration.CorrespondenceCheckerBasedOnDistance(
-                    p["ransac_thresh"]
-                ),
+                o3d.pipelines.registration.CorrespondenceCheckerBasedOnDistance(p["ransac_thresh"]),
             ],
-            criteria=o3d.pipelines.registration.RANSACConvergenceCriteria(
-                p["max_iter"], p["confidence"]
-            ),
+            criteria=o3d.pipelines.registration.RANSACConvergenceCriteria(p["max_iter"], p["confidence"]),
         )
         return result.transformation, result.fitness
 

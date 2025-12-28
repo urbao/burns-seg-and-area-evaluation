@@ -14,9 +14,7 @@ def main():
     elif cfg.INPUT_MODE == "non-sequential":
         pipeline = NonSequentialPipeline(cfg)
     else:
-        print(
-            f"[ERROR] Unknown {cfg.INPUT_MODE} is not supported\nOnly either `sequential` or `non-sequential` mode is supported."
-        )
+        print(f"[ERROR] Unknown {cfg.INPUT_MODE} is not supported\nOnly either `sequential` or `non-sequential` mode is supported.")
         return
 
     ### run the pipeline to reconstruct the 3D model

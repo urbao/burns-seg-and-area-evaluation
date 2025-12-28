@@ -16,9 +16,7 @@ class ROITools:
       - '3D' (Standard spatial cropping)
     """
 
-    def __init__(
-        self, mesh_filepath: str, mode: str = "3D"
-    ):  # 1. Default mode set to "3D"
+    def __init__(self, mesh_filepath: str, mode: str = "3D"):  # 1. Default mode set to "3D"
         """
         Initializes the ROITools instance.
 
@@ -31,15 +29,9 @@ class ROITools:
 
         self.mesh_filepath = mesh_filepath
         self.mode = mode
-        self.mesh: Optional[o3d.geometry.TriangleMesh] = (
-            None  # Stores the repaired mesh
-        )
-        self.original_points: Optional[np.ndarray] = (
-            None  # Stores the original (unflattened) vertex array
-        )
-        self.cropped_pcd: Optional[o3d.geometry.PointCloud] = (
-            None  # Stores the point cloud selected interactively by the user
-        )
+        self.mesh: Optional[o3d.geometry.TriangleMesh] = None  # Stores the repaired mesh
+        self.original_points: Optional[np.ndarray] = None  # Stores the original (unflattened) vertex array
+        self.cropped_pcd: Optional[o3d.geometry.PointCloud] = None  # Stores the point cloud selected interactively by the user
 
         print(f"Initializing ROITools (Mode: {self.mode})")
 
@@ -49,9 +41,7 @@ class ROITools:
         print(f"\n[Info] Loading mesh: {self.mesh_filepath}")
         mesh = o3d.io.read_triangle_mesh(self.mesh_filepath)
         if not mesh.has_vertices():
-            raise FileNotFoundError(
-                f"[Error] Failed to load mesh or mesh is empty: {self.mesh_filepath}"
-            )
+            raise FileNotFoundError(f"[Error] Failed to load mesh or mesh is empty: {self.mesh_filepath}")
 
         # CRITICAL: Repair mesh connectivity, converting "triangle soup" to solid topology
         print("[Info] Repairing mesh connectivity (Welding vertices)...")
@@ -67,9 +57,7 @@ class ROITools:
     def _prepare_for_visualization(self) -> o3d.geometry.PointCloud:
         """Prepares the point cloud (pcd) data for interactive selection based on the mode."""
         if self.mesh is None:
-            raise RuntimeError(
-                "Mesh has not been loaded. Call _load_and_repair_mesh first."
-            )
+            raise RuntimeError("Mesh has not been loaded. Call _load_and_repair_mesh first.")
 
         pcd = o3d.geometry.PointCloud()
         pcd.points = self.mesh.vertices
@@ -94,9 +82,7 @@ class ROITools:
         default_crop_name = "cropped_1.ply"
         print(f"--- MANUAL ROI ({self.mode} MODE) Instructions ---")
         # 🚨 Key tip: Explicitly tell the user they must press the S key
-        print(
-            ">> Operation: Press [K] to enter selection mode -> Drag mouse to select region -> Press [C] to crop -> Press [S] to save (cropped.ply) -> Press [Q] to exit."
-        )
+        print(">> Operation: Press [K] to enter selection mode -> Drag mouse to select region -> Press [C] to crop -> Press [S] to save (cropped.ply) -> Press [Q] to exit.")
         print(">> You MUST manually press the [S] key to save the cropped result!")
 
         # Open visualization window (using the most compatible function form)
@@ -112,9 +98,7 @@ class ROITools:
 
         # Check if the file exists, if not, allow the user a chance to re-save or input the correct filename
         if not os.path.exists(default_crop_name):
-            print(
-                f"[Warning] '{default_crop_name}' not found immediately. This means you likely did not press [S] or saved it under a different name."
-            )
+            print(f"[Warning] '{default_crop_name}' not found immediately. This means you likely did not press [S] or saved it under a different name.")
             user_in = input(">> Or enter the filename you just saved: ").strip()
             if user_in:
                 default_crop_name = user_in
@@ -132,11 +116,7 @@ class ROITools:
     # --- Internal Method: FLATTEN/3D Mode Processing ---
     def _process_selection_spatial(self) -> o3d.geometry.TriangleMesh:
         """Executes spatial cropping based on distance, used for FLATTEN (2D) and 3D modes."""
-        if (
-            self.mesh is None
-            or self.cropped_pcd is None
-            or self.original_points is None
-        ):
+        if self.mesh is None or self.cropped_pcd is None or self.original_points is None:
             raise RuntimeError("Mesh or cropped points are missing.")
 
         print(f"[Info] Mapping selection ({self.mode}) to original Mesh...")
@@ -157,9 +137,7 @@ class ROITools:
             # Find original points inside the 3D cropped polygon
             tree = cKDTree(self.original_points)
             # Query nearest vertex to selected points within a small distance
-            distances, indices = tree.query(
-                cropped_points, k=1, distance_upper_bound=1e-6
-            )
+            distances, indices = tree.query(cropped_points, k=1, distance_upper_bound=1e-6)
             valid_indices = indices[distances != np.inf]
 
         # Select the mesh by vertex index
@@ -170,17 +148,13 @@ class ROITools:
         return final_mesh
 
     # --- Internal Method: Keep Largest Component ---
-    def _keep_largest_component(
-        self, mesh: o3d.geometry.TriangleMesh
-    ) -> o3d.geometry.TriangleMesh:
+    def _keep_largest_component(self, mesh: o3d.geometry.TriangleMesh) -> o3d.geometry.TriangleMesh:
         """Analyzes connected components and returns only the largest one."""
         print("[Info] Analyzing connected components to keep the largest mesh...")
 
         # Find all connected triangle clusters
         with o3d.utility.VerbosityContextManager(o3d.utility.VerbosityLevel.Error):
-            triangle_clusters, cluster_n_triangles, cluster_area = (
-                mesh.cluster_connected_triangles()
-            )
+            triangle_clusters, cluster_n_triangles, cluster_area = mesh.cluster_connected_triangles()
 
         if len(cluster_n_triangles) == 0:
             return mesh  # Might be an empty mesh, return as is
@@ -192,9 +166,7 @@ class ROITools:
         triangle_clusters = np.asarray(triangle_clusters)
 
         # Filter out the triangle indices belonging to the largest cluster
-        triangles_to_keep_indices = np.where(triangle_clusters == largest_cluster_idx)[
-            0
-        ]
+        triangles_to_keep_indices = np.where(triangle_clusters == largest_cluster_idx)[0]
 
         # Fix: Manually construct a new mesh using the filtered triangle indices,
         # since select_by_index is for vertices, not triangles.
@@ -218,9 +190,7 @@ class ROITools:
 
         # Clean up unreferenced vertices (這一步會自動移除未被保留三角形引用的頂點)
         largest_mesh.remove_unreferenced_vertices()
-        print(
-            f"[Info] Kept component with {len(triangles_to_keep_indices)} triangles out of {len(mesh.triangles)} total."
-        )
+        print(f"[Info] Kept component with {len(triangles_to_keep_indices)} triangles out of {len(mesh.triangles)} total.")
 
         return largest_mesh
 
@@ -252,9 +222,7 @@ class ROITools:
             # 5. Visualize and save the result
             print(f"[Info] Final Mesh has {len(final_mesh.triangles)} triangles.")
             print("[Info] Visualizing Result...")
-            o3d.visualization.draw_geometries(
-                [final_mesh], window_name="Final Result", mesh_show_back_face=True
-            )
+            o3d.visualization.draw_geometries([final_mesh], window_name="Final Result", mesh_show_back_face=True)
 
             # show the final_mesh area
             print(f"Final ROI Size(cm^2): {final_mesh.get_surface_area()*10000}")
