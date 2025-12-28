@@ -4,7 +4,7 @@ import numpy as np
 import copy
 
 from src.pipelines.base_pipeline import BasePipeline
-from src import utils, tsdf_fusion
+from src import utils
 from src.registration.global_registration import GlobalRegistration
 from src.registration.pairwise_registration import PairwiseRegistration
 
@@ -134,7 +134,10 @@ class NonSequentialPipeline(BasePipeline):
         if self.cfg.Visualization.VISUALIZE_CAM_TRAJECTORY:
             intrinsic = self.loaders[0].get_open3d_intrinsic()
             utils.visualize_camera_trajectory(
-                self.pose_graph, self.pcds, intrinsic, step=self.cfg.CAM_TRAJECTORY_STEP
+                self.pose_graph,
+                self.pcds,
+                intrinsic,
+                step=self.cfg.Visualization.CAM_TRAJECTORY_STEP,
             )
 
     # run the fusion based on user's preference
