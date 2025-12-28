@@ -3,62 +3,56 @@ import os
 
 
 class Config:
-    # --- the input data type ---
-    ### valid options: `sequential`, `non-sequential`
-    ### sequential: the input RGB-D between each other is frame by frame like a stream, therefore, using the TSDF fusion to reconstruct.
-    ### non-sequential: the input RGB-D between each other is not sequential, meaning the data count will be small and not continous in the camera position.
-    ### Thefore, using the RANSAC, FPFH, SIFT... to detect keypoint and implement the multi-view registration to reconstruce the final point cloud.
-    INPUT_MODE = "non-sequential"
-
-    # --- Reconstruction Method Parameters [NEW] ---
-    ### Options: "TSDF" (Default, for fusion) or "Poisson" (Screened Poisson Surface Reconstruction)
-    RECONSTRUCTION_METHOD = "TSDF"
-
-    ### Poisson specific parameters
-    POISSON_DEPTH = 9  # Depth of the octree (higher = more detail but more noise)
-    POISSON_MIN_DENSITY = 0.1  # Remove low density vertices (filtering bubbles)
-
-    # --- non-continous mode reconstruction parameters ---
-    FEATURE_EXTRACT = "auto"  ## valid options: `SIFT`, `ORB`, `FPFH`, and `auto`. The default `auto` utilizes the hybrid method for 2D and 3D feature extraction
-    ### RANSAC Parameters
-    ### Distance threshold for RANSAC (usually 1.5x - 2x voxel size for FPFH, slightly larger for SIFT)
-    RANSAC_DISTANCE_THRESHOLD = 0.025  # 1.5cm
-    RANSAC_MAX_ITER = 4000000  # High iteration count for robustness [cite: 254, 680]
-    RANSAC_CONFIDENCE = 0.999  # 99.9% confidence
-
-    ### Feature Specifics
-    FPFH_RADIUS_NORMAL = 0.01  # 1cm for normal estimation
-    FPFH_RADIUS_FEATURE = 0.02  # 2cm for FPFH scope
-
-    # --- Setup the data folder ---
+    # --- Input and General Settings ---
+    INPUT_MODE = "sequential"  # 'sequential' or 'non-sequential'
     ROOT_FOLDER = "./data/trial2/"
-
-    # --- Algorithm related parameters ---
-    VOXEL_SIZE = 0.001
-    ### Truncate the values if it's out of the SDF_TRUNC, meaning only keep the near-surface SDF
-    SDF_TRUNC = 0.005
-    MASKED_ONLY = False  ### Only reconstruct the masked section
-    MIN_ALLOWED_FITNESS = 0.4  ### only add the frame if the registration fitness value is above the threshold
-
-    # --- Pre processing parameters ---
-    BILATERAL_FILTER = True
-    CENTROID_DIST_OUTLIERS_FILTER = False
-    STATISTICAL_OUTLIERS_FILTER = False
-    RADIUS_OUTLIERS_FILTER = False
-    DBSCAN_OUTLIERS_FILTER = False
-
-    # --- Post processing parameters (turn off if prefer quicker response) ---
-    RM_DUPLICATES_AND_DEGENERATE_FACES = False
-    APPLY_LAPLACIAN_FILTER = True
-
-    # --- GPU Used or not ---
     USE_GPU = True
 
-    # --- Visualization and Export Setting ---
-    VISUALIZE_MESH_RESULT = True  ### Show the final generated mesh
-    VISUALIZE_CAM_TRAJECTORY = False  ### Show the final cam trajectory, useful when trying to debug the camera pose shift
-    SAVE_CAM_TRAJECTORY_VIDEO = True  ### Save the rendering process and the camera moving as video, suggest set to True
-    VISUALIZE_FEATURE_EXTRACTION = False  ### If True, will pop up a window showing detected keypoints for each frame during extraction
+    class General:
+        VOXEL_SIZE = 0.002  # unit: m
+        SDF_TRUNC = 0.006  # unit: m
+        MASKED_ONLY = False  # only set to true if we want to use the masked point cloud to reconstruct
+        ICP_FITNESS_LIMIT = 0.4  # drop those frames whose fitness is below this threshold, meaning the frame might be corrupted
+        RANSAC_FITNESS_LIMIT = 0.6  # switch to FPFH for keypoint detection if the RANSAC fitness is below this threshold (only work iff INPUT_MODE is non-sequential and FEATURE_EXTRACT is auto)
+
+    class Preprocessing:
+        BILATERAL_FILTER = True
+        CENTROID_DIST_OUTLIERS_FILTER = False
+        STATISTICAL_OUTLIERS_FILTER = False
+        RADIUS_OUTLIERS_FILTER = False
+        DBSCAN_OUTLIERS_FILTER = False
+
+    class Postprocessing:
+        RM_DUPLICATES_AND_DEGENERATE_FACES = (
+            True  # make the reconstructed object cleaner by removing extra mesh
+        )
+        APPLY_LAPLACIAN_FILTER = True  # make the generated mesh smoother
+
+    class Reconstruction:
+        METHOD = "TSDF"  # "TSDF" or "Poisson"
+
+        class Poisson:
+            DEPTH = 9  # poisson surface reconstruction parameter, only valid iff the Reconstruction.METHOD is set to Poisson
+            MIN_DENSITY = 0.1
+
+    class Registration:
+        FEATURE_EXTRACT = "auto"  # 'SIFT', 'ORB', 'FPFH', 'auto'
+
+        class Ransac:
+            DISTANCE_THRESHOLD = 0.025
+            MAX_ITER = 4000000
+            CONFIDENCE = 0.999
+
+        class Fpfh:
+            RADIUS_NORMAL = 0.01
+            RADIUS_FEATURE = 0.02
+
+    class Visualization:
+        VISUALIZE_MESH_RESULT = True
+        VISUALIZE_CAM_TRAJECTORY = True
+        SAVE_CAM_TRAJECTORY_VIDEO = True
+        CAM_TRAJECTORY_STEP = 1  # the step of drawing camera trajectory, only draw for every n step of camera poses.
+        VISUALIZE_FEATURE_EXTRACTION = False
 
     @staticmethod
     def check_gpu():
