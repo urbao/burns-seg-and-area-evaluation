@@ -4,15 +4,15 @@ import os
 
 class Config:
     # --- the input data type ---
-    ### valid options: `sequential`, `global registration`
+    ### valid options: `sequential`, `non-sequential`
     ### sequential: the input RGB-D between each other is frame by frame like a stream, therefore, using the TSDF fusion to reconstruct.
-    ### global registration: the input RGB-D between each other is not sequential, meaning the data count will be small and not continous in the camera position.
+    ### non-sequential: the input RGB-D between each other is not sequential, meaning the data count will be small and not continous in the camera position.
     ### Thefore, using the RANSAC, FPFH, SIFT... to detect keypoint and implement the multi-view registration to reconstruce the final point cloud.
-    INPUT_MODE = "global registration"
+    INPUT_MODE = "non-sequential"
 
     # --- Reconstruction Method Parameters [NEW] ---
     ### Options: "TSDF" (Default, for fusion) or "Poisson" (Screened Poisson Surface Reconstruction)
-    RECONSTRUCTION_METHOD = "Poisson"
+    RECONSTRUCTION_METHOD = "TSDF"
 
     ### Poisson specific parameters
     POISSON_DEPTH = 9  # Depth of the octree (higher = more detail but more noise)
@@ -31,7 +31,7 @@ class Config:
     FPFH_RADIUS_FEATURE = 0.02  # 2cm for FPFH scope
 
     # --- Setup the data folder ---
-    ROOT_FOLDER = "./data/discrete/"
+    ROOT_FOLDER = "./data/trial2/"
 
     # --- Algorithm related parameters ---
     VOXEL_SIZE = 0.001

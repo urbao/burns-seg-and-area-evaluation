@@ -1,7 +1,7 @@
 from config import Config
 from src.pipeline import (
     SequentialReconstruction,
-    GlobalRegistrationReconstruction,
+    NonSequentialReconstruction,
 )
 import os
 
@@ -12,12 +12,12 @@ def main():
     if cfg.INPUT_MODE == "sequential":
         pipeline = SequentialReconstruction(cfg)
         pipeline.run_all()
-    elif cfg.INPUT_MODE == "global registration":
-        pipeline = GlobalRegistrationReconstruction(cfg)
+    elif cfg.INPUT_MODE == "non-sequential":
+        pipeline = NonSequentialReconstruction(cfg)
         pipeline.run_all()
     else:
         print(
-            f"[ERROR] Unknown {cfg.INPUT_MODE} is not supported\nOnly either `sequential` or `global registration` mode is supported."
+            f"[ERROR] Unknown {cfg.INPUT_MODE} is not supported\nOnly either `sequential` or `non-sequential` mode is supported."
         )
 
 

@@ -197,7 +197,7 @@ class SequentialReconstruction:
         self.export_results()
 
 
-class GlobalRegistrationReconstruction:
+class NonSequentialReconstruction:
     """
     Implements the Robust 3D Reconstruction pipeline for non-continuous (wide-baseline) data.
     Based on Wang et al. (2014).

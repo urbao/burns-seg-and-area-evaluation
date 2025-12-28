@@ -1,7 +1,7 @@
 # import the main module, so the main.py can directly get access to the modules
 from .pipeline import (
     SequentialReconstruction,
-    GlobalRegistrationReconstruction,
+    NonSequentialReconstruction,
 )
 from .data_loader import Data_Loader
 from .registration import PointCloudRegistration
