@@ -93,6 +93,7 @@ class SequentialPipeline(BasePipeline):
                 self.pcds,
                 intrinsic,
                 step=self.cfg.Visualization.CAM_TRAJECTORY_STEP,
+                colorful=self.cfg.Visualization.COLORFUL_FRUSTUMS,
             )
 
         if self.cfg.Visualization.SAVE_CAM_TRAJECTORY_VIDEO:

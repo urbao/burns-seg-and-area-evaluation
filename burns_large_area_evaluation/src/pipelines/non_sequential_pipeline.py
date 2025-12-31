@@ -49,7 +49,7 @@ class NonSequentialPipeline(BasePipeline):
             target_loader = self.loaders[last_pcd_idx]
 
             # run the global registration (Coarse alignment)
-            T_ransac = global_reg.execute(
+            T_ransac, global_fitness = global_reg.execute(
                 source_loader,
                 target_loader,
                 params=reg_params,
@@ -61,15 +61,15 @@ class NonSequentialPipeline(BasePipeline):
             source_temp = copy.deepcopy(source_pcd).transform(T_ransac)
 
             # run the pairwise registration (Fine alignment)
-            T_icp_refine, rmse, fitness = pairwise_reg.register(source_temp, target_pcd)
+            T_icp_refine, rmse, local_fitness = pairwise_reg.register(source_temp, target_pcd)
 
             # decide if the frame is successfully fitted to the frames or not
-            if fitness < self.cfg.General.ICP_FITNESS_LIMIT:
-                tqdm.write(f"[Warning] Frame {i+1} registration to {last_pcd_idx} failed (Fitness: {fitness:.3f})")
+            if local_fitness < self.cfg.General.ICP_FITNESS_LIMIT:
+                tqdm.write(f"[Warning] Frame {i+1} registration to {last_pcd_idx} failed (Fitness: {local_fitness:.3f})")
                 continue
 
             final_transform = np.dot(T_icp_refine, T_ransac)
-            tqdm.write(f"\bFrame {i+1}->{last_pcd_idx} | Fitness: {fitness:.3f} | RMSE: {rmse:.3f}")
+            tqdm.write(f"\bFrame {i+1}->{last_pcd_idx} - Final fitness: {local_fitness:.3f}")
 
             odometry = np.dot(self.pose_graph.nodes[last_node_idx].pose, final_transform)
 
@@ -121,6 +121,7 @@ class NonSequentialPipeline(BasePipeline):
                 self.pcds,
                 intrinsic,
                 step=self.cfg.Visualization.CAM_TRAJECTORY_STEP,
+                colorful=self.cfg.Visualization.COLORFUL_FRUSTUMS,
             )
 
     # run the fusion based on user's preference
