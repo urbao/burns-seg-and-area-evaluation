@@ -1,11 +1,11 @@
 # Burn Segmentation and Area Evaluation
 
-This repository contains a collection of projects for segmenting burn wounds from images and evaluating their surface area. The project is divided into four main components:
+This repository contains a collection of projects for segmenting burn wounds from images and evaluating their surface area. The project is divided into the following main components:
 
 - **`burns_binary_segmentation`**: Binary segmentation of burn wounds (burn vs. non-burn).
 - **`burns_multiclass_segmentation`**: Multi-class segmentation of burn wounds by degree.
-- **`burns_area_evaluation`**: Calculation of burn surface area from 3D reconstructions.
-- **`burns_large_area_evaluation`**: Evaluation of large burn areas, likely from video or multiple images.
+- **`burns3D`**: Integrated 3D reconstruction and area evaluation pipeline (supersedes `burns_small_area_evaluation` and `burns_large_area_evaluation`).
+- **`simluated_wound_size_by_pixels`**: Area estimation using digital planimetry for simulated wounds.
 
 ---
 
@@ -48,48 +48,37 @@ This component extends the segmentation task to multiple classes, aiming to clas
 
 ---
 
-## `burns_area_evaluation`
+## `burns3D`
 
-This component is dedicated to calculating the surface area of burn wounds. It uses 3D reconstruction techniques to create a mesh of the affected area and then calculates the surface area.
+This integrated component supersedes the previously separate `burns_small_area_evaluation` and `burns_large_area_evaluation` folders. It provides a unified pipeline for 3D reconstruction and area evaluation using both single-view and multi-view approaches.
 
 ### Key Features:
 
-- **3D Reconstruction**: The project implements and evaluates several surface reconstruction algorithms:
-  - Ball Pivoting
-  - Delaunay Triangulation
-  - Poisson Surface Reconstruction
-- **Data**: The project uses both simulated arm wound data and real data, which includes RGB images, depth files, and masks.
-- **Workflow**:
-  1. Load RGB, depth, and mask data.
-  2. Preprocess the data.
-  3. Apply a surface reconstruction algorithm to create a 3D mesh.
-  4. Calculate the surface area of the mesh.
-- **Manual Masking**: A MATLAB script is provided for manually creating masks for the region of interest (ROI).
+- **Integrated Pipeline**: Supports both `multi_view` and `single_view` pipelines for comprehensive burn area evaluation.
+- **Advanced Models**: Includes inference pipelines for state-of-the-art 3D reconstruction models:
+  - **DUSt3R**: Dense Uncalibrated Stereo Reconstruction.
+  - **MASt3R**: Multi-Aspect Stereo Reconstruction.
+- **Model Comparison**: Enables easy comparison between different reconstruction models and methodologies within a single framework.
+- **3D Reconstruction & Fusion**: Combines TSDF fusion, point cloud registration, and various surface reconstruction algorithms (Ball Pivoting, Poisson, etc.) for high-fidelity 3D models.
 
 ---
 
-## `burns_large_area_evaluation`
+## `simluated_wound_size_by_pixels`
 
-This component extends the burn area evaluation to larger body surfaces, which may involve processing video streams or sequences of images.
+This tool is used to estimate the area of irregular-shaped simulated wounds using the digital planimetry method.
 
 ### Key Features:
 
-- **TSDF Fusion**: The project uses Truncated Signed Distance Function (TSDF) fusion to integrate depth data from multiple camera poses into a single, coherent 3D model.
-- **Registration**: Implements techniques to register and align point clouds from different frames.
-- **Pipeline**: A complete pipeline is provided to:
-  1. Load a sequence of images.
-  2. Preprocess the data.
-  3. Register the point clouds.
-  4. Fuse the registered point clouds into a TSDF volume.
-  5. Reconstruct a mesh from the TSDF volume.
-- **Video Creation**: A script is included to create a video from a sequence of images.
-- **Configuration**: The project is configurable through a `config.py` file, allowing for easy adjustment of parameters for different datasets and scenarios.
+- **Digital Planimetry**: Estimates wound size by calculating pixel counts in the region of interest (ROI).
+- **Size Markers**: Utilizes known size markers within the images to calibrate the pixel-to-area conversion.
+- **Irregular Shapes**: Specifically designed to handle the complex geometry of simulated burn wounds.
+- **Validation**: Includes scripts and data for validating the accuracy of the area estimation against known regular shapes.
 
 ---
 
 ## Installation: Open3D with CUDA Support (Windows)
 
-Standard `pip install open3d` on Windows does not support CUDA. To enable GPU acceleration (required for `burns_large_area_evaluation` TSDF fusion), Open3D must be built from source or installed via a custom-built wheel.
+Standard `pip install open3d` on Windows does not support CUDA. To enable GPU acceleration (required for `burns3D` TSDF fusion), Open3D must be built from source or installed via a custom-built wheel.
 
 ### Prerequisites
 

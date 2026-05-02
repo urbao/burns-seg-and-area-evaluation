@@ -1,0 +1,16 @@
+{
+  "FrameInfo": {
+    "Type": "Depth",
+    "Format": "Z16",
+    "ResolutionX": 805,
+    "ResolutionY": 720,
+    "BytesPerPixel": 2
+  },
+  "Intrinsics": {
+    "Fx": 654.817,
+    "Fy": 654.817,
+    "PPx": 369.300537,
+    "PPy": 363.090118,
+    "Distortion": "BrownConrady"
+  }
+}

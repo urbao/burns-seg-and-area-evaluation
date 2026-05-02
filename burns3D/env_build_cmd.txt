@@ -1,0 +1,25 @@
+# 1. Deactivate current broken environment
+conda deactivate
+
+# 2. Create the unified base environment
+conda create -n recon3d python=3.11 cmake=3.14.0 -y
+conda activate recon3d
+
+# 3. Install the exact PyTorch version required by POw3R
+pip install torch==2.7.0 torchvision==0.22.0 --index-url https://download.pytorch.org/whl/cu126
+
+# 4. CRITICAL: Pin timm to 0.9.16 NOW
+pip install timm==0.9.16
+
+# 5. Install requirements (assuming you are in the parent folder of dust3r)
+pip install -r dust3r/requirements.txt
+pip install -r dust3r/requirements_optional.txt
+
+# (If you have mast3r and pow3r here too)
+pip install -r mast3r/requirements.txt
+pip install -r pow3r/requirements.txt
+
+# 7. Compile the RoPE CUDA kernels (optional)
+cd dust3r/croco/models/curope/
+python setup.py build_ext --inplace
+cd ../../../../
