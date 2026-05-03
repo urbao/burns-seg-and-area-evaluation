@@ -3,6 +3,8 @@ import numpy as np
 import open3d as o3d
 import trimesh
 import os
+import matplotlib.pyplot as plt
+from mpl_toolkits.axes_grid1 import make_axes_locatable
 
 def apply_powerpoint_fixes(geometry):
     """
@@ -128,6 +130,85 @@ def export(geometry, output_path, fix_for_powerpoint=False):
     # trimesh handles extension-based export automatically
     geometry.export(output_path)
     print(f"Exported geometry to {output_path}")
+
+def save_pointcloud_ply(outdir, pts3d, colors, mask, filename="scene.ply"):
+    """Save multi-view point cloud as PLY."""
+    pts = np.concatenate([p[m] for p, m in zip(pts3d, mask)])
+    cols = np.concatenate([c[m] for c, m in zip(colors, mask)])
+
+    pcd = trimesh.PointCloud(
+        pts.reshape(-1, 3), colors=(cols.reshape(-1, 3) * 255).astype(np.uint8)
+    )
+
+    outfile = os.path.join(outdir, filename)
+    pcd.export(outfile)
+    print(f"Exported PLY to {outfile}")
+    return outfile
+
+def save_combined_depth_comparison(known_list, pred_list, output_dir, vmin=0.0, vmax=1.0):
+    """
+    Save side-by-side comparison of known and predicted depths.
+    """
+    save_path = os.path.join(output_dir, "depth_comparisons")
+    os.makedirs(save_path, exist_ok=True)
+
+    for i, (k_depth, p_depth) in enumerate(zip(known_list, pred_list)):
+        k_depth = k_depth.squeeze()
+        p_depth = p_depth.squeeze()
+
+        fig, axes = plt.subplots(1, 2, figsize=(12, 5))
+
+        def add_colorbar(im, ax):
+            divider = make_axes_locatable(ax)
+            cax = divider.append_axes("right", size="5%", pad=0.1)
+            plt.colorbar(im, cax=cax)
+
+        im0 = axes[0].imshow(k_depth, cmap="jet", vmin=vmin, vmax=vmax)
+        axes[0].set_title(f"View {i}: Known Depth")
+        axes[0].axis("off")
+        add_colorbar(im0, axes[0])
+
+        im1 = axes[1].imshow(p_depth, cmap="jet", vmin=vmin, vmax=vmax)
+        axes[1].set_title(f"View {i}: Pred Depth")
+        axes[1].axis("off")
+        add_colorbar(im1, axes[1])
+
+        out_filename = os.path.join(save_path, f"comparison_view_{i:03d}.png")
+        plt.tight_layout()
+        plt.savefig(out_filename, bbox_inches="tight")
+        plt.close(fig)
+
+    print(f"Saved depth comparisons to {save_path}")
+
+def save_conf_map(rgb_imgs, depths, confs, output_dir):
+    """
+    Save visualization of RGB, Depth, and Confidence maps.
+    """
+    n_views = len(rgb_imgs)
+    n_cols = min(n_views, 3)
+    n_rows = (n_views + n_cols - 1) // n_cols
+    fig, axes = plt.subplots(n_rows, n_cols * 3, figsize=(4 * n_cols * 3, 4 * n_rows))
+    if n_rows == 1: axes = axes.reshape(1, -1)
+
+    for i in range(n_views):
+        row, col = i // n_cols, (i % n_cols) * 3
+        axes[row, col].imshow(rgb_imgs[i])
+        axes[row, col].set_title(f"RGB {i}")
+        axes[row, col].axis("off")
+
+        axes[row, col + 1].imshow(depths[i], cmap="viridis")
+        axes[row, col + 1].set_title(f"Depth {i}")
+        axes[row, col + 1].axis("off")
+
+        axes[row, col + 2].imshow(confs[i], cmap="jet")
+        axes[row, col + 2].set_title(f"Conf {i}")
+        axes[row, col + 2].axis("off")
+
+    plt.tight_layout()
+    viz_file = os.path.join(output_dir, "view_visualization.png")
+    plt.savefig(viz_file, dpi=150, bbox_inches="tight")
+    plt.close()
+    print(f"Saved visualization to {viz_file}")
 
 def visualize(geometry, mode='mesh', window_name='3D Visualization'):
     """

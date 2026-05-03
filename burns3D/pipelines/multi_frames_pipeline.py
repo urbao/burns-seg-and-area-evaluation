@@ -1,9 +1,11 @@
 import os
 import torch
+import cv2
 import numpy as np
 from common import utils, loader, pre_processing, post_processing as pp
-from multi_frames import pow3r_wrapper, dust3r_wrapper, mast3r_wrapper
+from multi_frames import pow3r_wrapper, dust3r_wrapper, mast3r_wrapper, metric_recovery
 from dust3r.utils.image import load_images
+from dust3r.utils.device import to_numpy
 from dust3r.cloud_opt import GlobalAlignerMode
 
 def run_multi_view_pipeline(args):
@@ -42,23 +44,132 @@ def run_multi_view_pipeline(args):
         print("Error: Model inference failed.")
         return
 
-    # 3. Scale Recovery (If requested and using sensor data)
-    # Note: Pow3R already incorporates sensor data during alignment if provided.
-    # For DUSt3R/MASt3R, metric scale recovery would happen here.
+    # Extract raw data from scene
+    rgbimg = scene.imgs
+    pts3d = to_numpy(scene.get_pts3d())
+    msk = to_numpy(scene.get_masks())
+    pred_depths = to_numpy(scene.get_depthmaps())
+    cams2world = scene.get_im_poses().cpu().detach().numpy()
+    confs = to_numpy([c for c in scene.im_conf])
     
-    # 4. Mesh Reconstruction (TSDF Fusion)
-    if args.tsdf:
-        # This part requires the TSDF logic from main_final.py refactored into common or multi_frames
-        # For now, we point to the possibility of calling it.
-        print("\n>> TSDF Fusion and Mesh Post-processing are planned for this section.")
-        # tsdf_mesh, tsdf_pcd, voxel_pcd = tsdf_fusion_mesh(...)
-        pass
+    # Get model output dimensions (Always needed for sensor data resizing and TSDF)
+    target_h, target_w = pred_depths[0].shape
+    
+    # Initialize variables for optional steps
+    known_depths = []
+    valid_masks = []
+    refined_tsdf_mesh = None
+    refined_bpa_mesh = None
+    metric_scale_factor = 1.0
 
-    # 5. Export Results
+    # 3. Prepare Sensor Data (Needed for Scaling, TSDF masking, or Viz)
+    if l.depths:
+        print("\n>> Preparing sensor data (filtering and resizing)...")
+        K = l.get_intrinsics()
+        for d, m in zip(l.depths, l.masks):
+            # Pre-processing (Filters)
+            if getattr(args, 'bilateral', False):
+                d = pre_processing.bilateral_filter_2d(d)
+            if getattr(args, 'statistical', False) and K is not None:
+                d = pre_processing.statistical_outliers_filter(
+                    depth_map=d, fx=K[0,0], fy=K[1,1], cx=K[0,2], cy=K[1,2]
+                )
+
+            # Resize to match model output resolution
+            if d.shape != (target_h, target_w):
+                d = cv2.resize(d, (target_w, target_h), interpolation=cv2.INTER_NEAREST)
+            if m is not None and m.shape != (target_h, target_w):
+                m = cv2.resize(m, (target_w, target_h), interpolation=cv2.INTER_NEAREST)
+            
+            known_depths.append(d)
+            valid_masks.append(m if m is not None else np.ones_like(d, dtype=bool))
+
+    # 4. Scale Recovery
+    if args.metric_scale and known_depths:
+        method = getattr(args, 'metric_method', 'median')
+        print(f"\n>> Recovering metric scale using method: {method}")
+        
+        try:
+            recovery_func = metric_recovery.get_recovery_method(method)
+            metric_scale_factor = recovery_func(pred_depths, known_depths, valid_masks, confs, args.min_conf_thr)
+            
+            # Apply scale factor to extracted data
+            if metric_scale_factor != 1.0:
+                print(f"   Applying scale factor: {metric_scale_factor:.4f}")
+                pts3d = [p * metric_scale_factor for p in pts3d]
+                pred_depths = [p * metric_scale_factor for p in pred_depths]
+                cams2world[:, :3, 3] *= metric_scale_factor
+        except Exception as e:
+            print(f"   Error during metric scale recovery: {e}")
+            print("   Proceeding with unscaled reconstruction.")
+
+    # 5. Mesh Reconstruction (TSDF Fusion)
+    if args.tsdf:
+        print("\n>> Starting Mesh Reconstruction (TSDF Fusion)...")
+        # Extract intrinsics for TSDF (scaled to model resolution)
+        K_scaled = l.rescale_intrinsics(l.get_intrinsics(), l.width, l.height, target_w, target_h)
+        
+        # Fuse frames into TSDF volume
+        tsdf_mesh, tsdf_pcd = pp.tsdf_fusion_mesh(
+            depths=pred_depths,
+            colors=rgbimg,
+            intrinsics=K_scaled,
+            cam_poses=cams2world,
+            masks=valid_masks if getattr(args, 'mask_background', False) else None,
+            voxel_length=args.tsdf_voxel,
+            sdf_trunc=args.tsdf_voxel * 4,
+            depth_trunc=args.tsdf_depth_max
+        )
+        
+        # Post-process the TSDF mesh
+        print("   Refining TSDF mesh...")
+        refined_tsdf_mesh = pp.postprocess_mesh(tsdf_mesh)
+        
+        # BPA Method
+        print("   Reconstructing mesh using BPA...")
+        # Apply statistical outlier removal to point cloud before BPA
+        cl, ind = tsdf_pcd.remove_statistical_outlier(nb_neighbors=150, std_ratio=1.5)
+        filtered_pcd = tsdf_pcd.select_by_index(ind)
+        
+        bpa_mesh = pp.reconstruct_bpa_mesh(filtered_pcd, args.tsdf_voxel)
+        print("   Refining BPA mesh...")
+        refined_bpa_mesh = pp.postprocess_mesh(bpa_mesh)
+
+        # Export Meshes
+        output_dir = os.path.join(args.input_dir, "results")
+        os.makedirs(output_dir, exist_ok=True)
+        
+        utils.export(pp.open3d_to_trimesh(refined_tsdf_mesh), os.path.join(output_dir, "tsdf_volume_final.obj"))
+        pp.export_mesh_glb_fixed(refined_tsdf_mesh, os.path.join(output_dir, "tsdf_volume_final.glb"))
+        
+        utils.export(pp.open3d_to_trimesh(refined_bpa_mesh), os.path.join(output_dir, "tsdf_bpa_final.obj"))
+        pp.export_mesh_glb_fixed(refined_bpa_mesh, os.path.join(output_dir, "tsdf_bpa_final.glb"))
+
+        # Reporting
+        area_tsdf = utils.compute_surface_area(pp.open3d_to_trimesh(refined_tsdf_mesh))
+        area_bpa = utils.compute_surface_area(pp.open3d_to_trimesh(refined_bpa_mesh))
+        
+        print("\n" + "=" * 40)
+        print("Mesh Surface Area Report (cm^2):")
+        print(f"  [TSDF Volume] Final: {area_tsdf:.2f}")
+        print(f"  [BPA Method]  Final: {area_bpa:.2f}")
+        print("=" * 40)
+
+        # Export Summary CSV
+        header = ["model", "metric_method", "scale_factor", "TSDF_area", "BPA_area"]
+        row = [args.model, getattr(args, 'metric_method', 'none'), round(metric_scale_factor, 6), round(area_tsdf, 3), round(area_bpa, 3)]
+        utils.export_csv(os.path.join(output_dir, "results.csv"), [header, row])
+
+    # 6. Export Visualizations & Point Cloud
     output_dir = os.path.join(args.input_dir, "results")
     os.makedirs(output_dir, exist_ok=True)
     
     # Export raw point cloud
-    # scene.export_ply(os.path.join(output_dir, "scene.ply"))
+    utils.save_pointcloud_ply(output_dir, pts3d, rgbimg, msk, filename="scene_aligned.ply")
+    
+    # Save visualizations
+    if known_depths:
+        utils.save_combined_depth_comparison(known_depths, pred_depths, output_dir)
+    utils.save_conf_map(rgbimg, pred_depths, confs, output_dir)
     
     print(f"\n>> Multi-view reconstruction completed. Results in {output_dir}")
