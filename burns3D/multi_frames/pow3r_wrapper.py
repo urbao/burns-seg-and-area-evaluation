@@ -5,10 +5,10 @@ import numpy as np
 from pathlib import Path
 
 # Add the internal pow3r folder to sys.path
-BASE_DIR = Path(__file__).parent / "pow3r"
+BASE_DIR = Path(__file__).parent.parent / "models" / "pow3r"
 sys.path.append(str(BASE_DIR))
 # Pow3R depends on DUSt3R
-sys.path.append(str(BASE_DIR / "dust3r"))
+sys.path.append(str(Path(__file__).parent.parent / "models" / "dust3r"))
 
 from pow3r.model import inference as pow3r_supr
 from dust3r.utils.device import todevice, to_numpy, collate_with_cat
@@ -53,7 +53,7 @@ def run_pow3r_inference_with_data(imgs, ckpt_path=None, device='cuda',
         raise ValueError("Pow3R inference requires at least 2 images.")
 
     if ckpt_path is None:
-        ckpt_path = str(Path(__file__).parent / "checkpoints" / "Pow3R_ViTLarge_BaseDecoder_512_linear.pth")
+        ckpt_path = str(Path(__file__).parent.parent / "models" / "checkpoints" / "Pow3R_ViTLarge_BaseDecoder_512_linear.pth")
     
     # Load model
     print(f"Loading Pow3R model from {ckpt_path}...")

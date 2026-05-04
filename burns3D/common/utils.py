@@ -234,7 +234,7 @@ def export_reconstructed_scene(
     Provides a GLB for the full scene (with images) and a PLY for the point cloud.
     """
     # Dynamic imports from dust3r.viz
-    BASE_DIR = Path(__file__).parent.parent / "multi_frames" / "dust3r"
+    BASE_DIR = Path(__file__).parent.parent / "models" / "dust3r"
     if str(BASE_DIR) not in sys.path:
         sys.path.append(str(BASE_DIR))
 

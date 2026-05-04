@@ -107,35 +107,42 @@ def reconstruct_bpa_mesh(pcd, voxel_length, debug=True):
 
     return mesh
 
-
-def apply_powerpoint_fixes(geometry):
+def apply_powerpoint_fixes(geometry, apply_gamma_correction):
     """
     Apply fixes to ensure 3D models display correctly in PowerPoint (gamma correction, backface trick).
     """
     if geometry is None:
         return geometry
 
+    # Recursive call for list or tuple
     if isinstance(geometry, (list, tuple)):
         for item in geometry:
-            apply_powerpoint_fixes(item)
+            apply_powerpoint_fixes(item, apply_gamma_correction)
         return geometry
 
     # PointCloud fix
     if isinstance(geometry, trimesh.PointCloud):
         if hasattr(geometry, "colors") and geometry.colors is not None:
             colors = np.asarray(geometry.colors)
+            # Ensure uint8 format
             if colors.dtype != np.uint8:
                 colors = (np.clip(colors, 0, 1) * 255).astype(np.uint8)
-            colors_linear = (colors.astype(np.float32) / 255.0) ** 2.2
-            geometry.colors = (colors_linear * 255).astype(np.uint8)
+            
+            # Apply Gamma Correction based on parameter
+            if apply_gamma_correction:
+                colors_linear = (colors.astype(np.float32) / 255.0) ** 2.2
+                geometry.colors = (colors_linear * 255).astype(np.uint8)
+            else:
+                geometry.colors = colors
         return geometry
 
     # Mesh fix
     mesh = geometry
+    # Skip if it has texture visuals
     if isinstance(mesh.visual, trimesh.visual.TextureVisuals):
         return mesh
 
-    # Gamma correction and color visuals
+    # Get original colors
     colors = None
     if hasattr(mesh, "vertex_colors") and mesh.vertex_colors is not None:
         colors = np.asarray(mesh.vertex_colors)
@@ -143,12 +150,20 @@ def apply_powerpoint_fixes(geometry):
         colors = np.asarray(mesh.visual.vertex_colors)
     
     if colors is not None:
+        # Ensure uint8 format
         if colors.dtype != np.uint8:
             colors = (np.clip(colors, 0, 1) * 255).astype(np.uint8)
-        colors_linear = (colors.astype(np.float32) / 255.0) ** 2.2
-        mesh.visual = trimesh.visual.ColorVisuals(mesh=mesh, vertex_colors=(colors_linear * 255).astype(np.uint8))
+        
+        # Determine final colors based on gamma parameter
+        if apply_gamma_correction:
+            colors_linear = (colors.astype(np.float32) / 255.0) ** 2.2
+            final_colors = (colors_linear * 255).astype(np.uint8)
+        else:
+            final_colors = colors
 
-    # Backface trick
+        mesh.visual = trimesh.visual.ColorVisuals(mesh=mesh, vertex_colors=final_colors)
+
+    # Backface trick (adding internal faces to handle transparency/lighting issues in PowerPoint)
     if len(mesh.faces) > 0:
         orig_vertices = mesh.vertices.copy()
         orig_faces = mesh.faces.copy()
@@ -156,19 +171,21 @@ def apply_powerpoint_fixes(geometry):
 
         back_vertices = orig_vertices.copy()
         back_colors = np.zeros_like(orig_colors)
-        back_colors[:, :3] = 30  # Dark gray shadow
-        if back_colors.shape[1] == 4: back_colors[:, 3] = 255
+        back_colors[:, :3] = 30  # Dark gray shadow for the backfaces
+        if back_colors.shape[1] == 4: 
+            back_colors[:, 3] = 255
 
+        # Invert face winding for backfaces
         back_faces = orig_faces[:, ::-1] + len(orig_vertices)
 
         mesh.vertices = np.vstack((orig_vertices, back_vertices))
         mesh.faces = np.vstack((orig_faces, back_faces))
         mesh.visual.vertex_colors = np.vstack((orig_colors, back_colors))
     
-    # Force Unlit material with white base color for PowerPoint
+    # Force Unlit material with white base color for PowerPoint compatibility
     try:
         from trimesh.visual.material import PBRMaterial
-        # PowerPoint likes low metallic and high roughness for vertex colors
+        # PowerPoint favors low metallic and high roughness for vertex colors
         mesh.visual.material = PBRMaterial(
             unlit=True, 
             metallicFactor=0.0, 
@@ -180,15 +197,25 @@ def apply_powerpoint_fixes(geometry):
 
     return mesh
 
+def export_mesh_obj_fixed(mesh, output_path, apply_gamma_correction=False):
+    """
+    Export mesh to OBJ without gamma correction
+    """
+    if isinstance(mesh, o3d.geometry.TriangleMesh):
+        mesh = open3d_to_trimesh(mesh)
 
-def export_mesh_glb_fixed(mesh, output_path):
+    mesh = apply_powerpoint_fixes(mesh, apply_gamma_correction)
+    mesh.export(output_path)
+    print(f"    Exported OBJ to {output_path}")
+
+def export_mesh_glb_fixed(mesh, output_path, apply_gamma_correction=True):
     """
     Export mesh to GLB with PowerPoint fixes.
     """
     if isinstance(mesh, o3d.geometry.TriangleMesh):
         mesh = open3d_to_trimesh(mesh)
     
-    mesh = apply_powerpoint_fixes(mesh)
+    mesh = apply_powerpoint_fixes(mesh, apply_gamma_correction)
     mesh.export(output_path)
     print(f"    Exported GLB to {output_path}")
 

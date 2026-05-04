@@ -24,14 +24,14 @@ from scipy.spatial.transform import Rotation
 import matplotlib.pyplot as plt
 from tqdm import tqdm
 from mpl_toolkits.axes_grid1 import make_axes_locatable
-sys.path.insert(0, str(Path(__file__).parent))
+sys.path.insert(0, str(Path(__file__).parent / "models" / "pow3r"))
+sys.path.insert(0, str(Path(__file__).parent / "models" / "dust3r"))
 
-import pow3r.tools.path_to_dust3r
+from pow3r.model import inference as supr
 from dust3r.utils.device import to_numpy, todevice
 from dust3r.utils.image import load_images
 from dust3r.image_pairs import make_pairs
 from dust3r.cloud_opt import global_aligner, GlobalAlignerMode
-from pow3r.model import inference as supr
 from dust3r.viz import pts3d_to_trimesh, cat_meshes, add_scene_cam, CAM_COLORS, OPENGL
 
 RESAMPLE_NEAREST = getattr(Image, 'Resampling', Image).NEAREST
@@ -44,7 +44,7 @@ def parse_args():
     parser.add_argument('--output_dir', type=str, default='./output/',
                         help='Output directory for reconstructed models')
     parser.add_argument('--ckpt_path', type=str, 
-                        default='checkpoints/Pow3R_ViTLarge_BaseDecoder_512_linear.pth',
+                        default='models/checkpoints/Pow3R_ViTLarge_BaseDecoder_512_linear.pth',
                         help='Path to Pow3R checkpoint')
     
     parser.add_argument('--fx', type=float, default=654.817, help='Focal length x')

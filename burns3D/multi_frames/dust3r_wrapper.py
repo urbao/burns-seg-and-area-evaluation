@@ -5,7 +5,7 @@ import numpy as np
 from pathlib import Path
 
 # Add the internal dust3r folder to sys.path
-BASE_DIR = Path(__file__).parent / "dust3r"
+BASE_DIR = Path(__file__).parent.parent / "models" / "dust3r"
 sys.path.append(str(BASE_DIR))
 
 from dust3r.inference import inference as dust3r_inference
@@ -21,7 +21,7 @@ def run_dust3r_inference(image_paths, ckpt_path=None, device='cuda', batch_size=
     mode: GlobalAlignerMode.PointCloudOptimizer or GlobalAlignerMode.PairViewer
     """
     if ckpt_path is None:
-        ckpt_path = str(Path(__file__).parent / "checkpoints" / "DUSt3R_ViTLarge_BaseDecoder_512_linear.pth")
+        ckpt_path = str(Path(__file__).parent.parent / "models" / "checkpoints" / "DUSt3R_ViTLarge_BaseDecoder_512_linear.pth")
     
     # Load model
     model = AsymmetricCroCo3DStereo.from_pretrained(ckpt_path).to(device)

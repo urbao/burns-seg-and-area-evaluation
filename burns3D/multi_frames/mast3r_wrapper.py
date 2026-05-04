@@ -5,10 +5,10 @@ import numpy as np
 from pathlib import Path
 
 # Add the internal mast3r folder to sys.path
-BASE_DIR = Path(__file__).parent / "mast3r"
+BASE_DIR = Path(__file__).parent.parent / "models" / "mast3r"
 sys.path.append(str(BASE_DIR))
 # MASt3R depends on DUSt3R
-sys.path.append(str(BASE_DIR / "dust3r"))
+sys.path.append(str(Path(__file__).parent.parent / "models" / "dust3r"))
 
 from mast3r.model import AsymmetricMASt3R
 from dust3r.inference import inference as dust3r_inference
@@ -23,7 +23,7 @@ def run_mast3r_inference(image_paths, ckpt_path=None, device='cuda', batch_size=
     mode: GlobalAlignerMode.PointCloudOptimizer or GlobalAlignerMode.PairViewer
     """
     if ckpt_path is None:
-        ckpt_path = str(Path(__file__).parent / "checkpoints" / "MASt3R_ViTLarge_BaseDecoder_512_catmlpdpt_metric.pth")
+        ckpt_path = str(Path(__file__).parent.parent / "models" / "checkpoints" / "MASt3R_ViTLarge_BaseDecoder_512_catmlpdpt_metric.pth")
     
     # Load model
     model = AsymmetricMASt3R.from_pretrained(ckpt_path).to(device)

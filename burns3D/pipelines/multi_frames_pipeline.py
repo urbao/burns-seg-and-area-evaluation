@@ -1,9 +1,19 @@
 import os
+import sys
 import torch
 import cv2
 import numpy as np
+from pathlib import Path
+
+# Add model directories to sys.path for top-level imports
+ROOT_DIR = Path(__file__).parent.parent
+sys.path.append(str(ROOT_DIR / "models" / "dust3r"))
+sys.path.append(str(ROOT_DIR / "models" / "mast3r"))
+sys.path.append(str(ROOT_DIR / "models" / "pow3r"))
+
 from common import utils, loader, pre_processing, post_processing as pp
-from multi_frames import pow3r_wrapper, dust3r_wrapper, mast3r_wrapper, metric_recovery
+from multi_frames import pow3r_wrapper, dust3r_wrapper, mast3r_wrapper
+import metric_recovery
 from dust3r.utils.image import load_images
 from dust3r.utils.device import to_numpy
 from dust3r.cloud_opt import GlobalAlignerMode
@@ -20,7 +30,7 @@ def run_multi_view_pipeline(args):
 
     # 1. Initialize Loader
     l = loader.Loader()
-    rgb_imgs, _, _, rgb_paths = l.load_captured_data(args.input_dir)
+    _, _, _, rgb_paths = l.load_captured_data(args.input_dir)
     
     if not rgb_paths:
         print("Error: No images found!")
@@ -46,7 +56,6 @@ def run_multi_view_pipeline(args):
 
     # Extract raw data from scene
     rgbimg = to_numpy(scene.imgs)
-    rgbimg = to_numpy(rgb_imgs)
     pts3d = to_numpy(scene.get_pts3d())
     msk = to_numpy(scene.get_masks())
     pred_depths = to_numpy(scene.get_depthmaps())
@@ -157,11 +166,13 @@ def run_multi_view_pipeline(args):
         # Export Meshes
         output_dir = os.path.join(args.input_dir, "results")
         os.makedirs(output_dir, exist_ok=True)
-        
-        utils.export(pp.open3d_to_trimesh(refined_tsdf_mesh), os.path.join(output_dir, "tsdf_volume_final.obj"))
+
+        # utils.export(pp.open3d_to_trimesh(refined_tsdf_mesh), os.path.join(output_dir, "tsdf_volume_final.obj"))
+        pp.export_mesh_obj_fixed(refined_tsdf_mesh, os.path.join(output_dir, "tsdf_volume_final.obj"))
         pp.export_mesh_glb_fixed(refined_tsdf_mesh, os.path.join(output_dir, "tsdf_volume_final.glb"))
         
-        utils.export(pp.open3d_to_trimesh(refined_bpa_mesh), os.path.join(output_dir, "tsdf_bpa_final.obj"))
+        # utils.export(pp.open3d_to_trimesh(refined_bpa_mesh), os.path.join(output_dir, "tsdf_bpa_final.obj"))
+        pp.export_mesh_obj_fixed(refined_bpa_mesh, os.path.join(output_dir, "tsdf_bpa_final.obj"))
         pp.export_mesh_glb_fixed(refined_bpa_mesh, os.path.join(output_dir, "tsdf_bpa_final.glb"))
 
         # Reporting
