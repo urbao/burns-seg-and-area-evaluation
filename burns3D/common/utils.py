@@ -9,6 +9,8 @@ from scipy.spatial.transform import Rotation
 import sys
 from pathlib import Path
 
+
+# --- POWERPOINT FIXES AND HELPER FUNCTIONS ---
 def apply_powerpoint_fixes(geometry):
     """
     Apply fixes to a trimesh or PointCloud object to ensure it displays correctly in PowerPoint.
@@ -42,7 +44,7 @@ def apply_powerpoint_fixes(geometry):
 
     # Handle Mesh
     mesh = geometry
-    
+
     # 0. If mesh has textures, don't force ColorVisuals!
     if isinstance(mesh.visual, trimesh.visual.TextureVisuals):
         try:
@@ -60,9 +62,11 @@ def apply_powerpoint_fixes(geometry):
     colors = None
     if hasattr(mesh, "vertex_colors") and mesh.vertex_colors is not None:
         colors = np.asarray(mesh.vertex_colors)
-    elif hasattr(mesh.visual, "vertex_colors") and mesh.visual.vertex_colors is not None:
+    elif (
+        hasattr(mesh.visual, "vertex_colors") and mesh.visual.vertex_colors is not None
+    ):
         colors = np.asarray(mesh.visual.vertex_colors)
-    
+
     if colors is not None:
         # Scale float [0, 1] to uint8 [0, 255]
         if colors.dtype != np.uint8:
@@ -98,21 +102,23 @@ def apply_powerpoint_fixes(geometry):
         mesh.vertices = np.vstack((orig_vertices, back_vertices))
         mesh.faces = np.vstack((orig_faces, back_faces))
         mesh.visual.vertex_colors = np.vstack((orig_colors, back_colors))
-    
+
     # 4. Force Unlit material with white base color for PowerPoint
     try:
         from trimesh.visual.material import PBRMaterial
+
         mesh.visual.material = PBRMaterial(
-            unlit=True, 
-            metallicFactor=0.0, 
+            unlit=True,
+            metallicFactor=0.0,
             roughnessFactor=1.0,
-            baseColorFactor=[255, 255, 255, 255]
+            baseColorFactor=[255, 255, 255, 255],
         )
     except Exception:
         pass
 
     geometry._powerpoint_fixed = True
     return mesh
+
 
 def export(geometry, output_path, fix_for_powerpoint=False):
     """
@@ -126,13 +132,14 @@ def export(geometry, output_path, fix_for_powerpoint=False):
 
     if fix_for_powerpoint:
         # Create a copy if it's a mesh to avoid modifying the original in-memory object
-        if hasattr(geometry, 'copy'):
+        if hasattr(geometry, "copy"):
             geometry = geometry.copy()
         apply_powerpoint_fixes(geometry)
 
     # trimesh handles extension-based export automatically
     geometry.export(output_path)
     print(f"Exported geometry to {output_path}")
+
 
 def save_pointcloud_ply(outdir, pts3d, colors, mask, filename="scene.ply"):
     """Save multi-view point cloud as PLY."""
@@ -148,7 +155,10 @@ def save_pointcloud_ply(outdir, pts3d, colors, mask, filename="scene.ply"):
     print(f"Exported PLY to {outfile}")
     return outfile
 
-def save_combined_depth_comparison(known_list, pred_list, output_dir, vmin=0.0, vmax=1.0):
+
+def save_combined_depth_comparison(
+    known_list, pred_list, output_dir, vmin=0.0, vmax=1.0
+):
     """
     Save side-by-side comparison of known and predicted depths.
     """
@@ -183,6 +193,7 @@ def save_combined_depth_comparison(known_list, pred_list, output_dir, vmin=0.0, 
 
     print(f"Saved depth comparisons to {save_path}")
 
+
 def save_conf_map(rgb_imgs, depths, confs, output_dir):
     """
     Save visualization of RGB, Depth, and Confidence maps.
@@ -191,7 +202,8 @@ def save_conf_map(rgb_imgs, depths, confs, output_dir):
     n_cols = min(n_views, 3)
     n_rows = (n_views + n_cols - 1) // n_cols
     fig, axes = plt.subplots(n_rows, n_cols * 3, figsize=(4 * n_cols * 3, 4 * n_rows))
-    if n_rows == 1: axes = axes.reshape(1, -1)
+    if n_rows == 1:
+        axes = axes.reshape(1, -1)
 
     for i in range(n_views):
         row, col = i // n_cols, (i % n_cols) * 3
@@ -213,17 +225,26 @@ def save_conf_map(rgb_imgs, depths, confs, output_dir):
     plt.close()
     print(f"Saved visualization to {viz_file}")
 
-def export_reconstructed_scene(outdir, imgs, pts3d, mask, focals, cams2world, cam_size=0.05):
+
+def export_reconstructed_scene(
+    outdir, imgs, pts3d, mask, focals, cams2world, cam_size=0.05, as_pointcloud=True
+):
     """
-    Export the entire reconstructed scene including camera frustums to a GLB file.
-    Optimized for orientation and fixes for PowerPoint.
+    Export the reconstructed 3D scene based on the official MASt3R/DUSt3R demo logic.
+    Provides a GLB for the full scene (with images) and a PLY for the point cloud.
     """
     # Dynamic imports from dust3r.viz
     BASE_DIR = Path(__file__).parent.parent / "multi_frames" / "dust3r"
     if str(BASE_DIR) not in sys.path:
         sys.path.append(str(BASE_DIR))
-    
-    from dust3r.viz import pts3d_to_trimesh, cat_meshes, add_scene_cam, CAM_COLORS, OPENGL
+
+    from dust3r.viz import (
+        add_scene_cam,
+        CAM_COLORS,
+        OPENGL,
+        pts3d_to_trimesh,
+        cat_meshes,
+    )
     from dust3r.utils.device import to_numpy
 
     pts3d = to_numpy(pts3d)
@@ -231,37 +252,75 @@ def export_reconstructed_scene(outdir, imgs, pts3d, mask, focals, cams2world, ca
     focals = to_numpy(focals)
     cams2world = to_numpy(cams2world)
     mask = to_numpy(mask)
-    
+
+    # Apply gamma correction to images to compensate for darker appearance
+    # in viewers without lighting (like MeshLab), matching Gradio's brightness
+    imgs_corrected = []
+    for img in imgs:
+        if img.max() <= 1.01:
+            img = np.clip(img, 0, 1)
+            img = np.power(img, 1 / 0.7)  # Gamma > 1 brightens mid-tones
+            img = (img * 255).astype(np.uint8)
+        imgs_corrected.append(img)
+    imgs = imgs_corrected
+
     scene = trimesh.Scene()
-    
-    # 1. Add reconstructed object
-    meshes = []
-    for i in range(len(imgs)):
-        meshes.append(pts3d_to_trimesh(imgs[i], pts3d[i], mask[i]))
-    
-    reconstructed_mesh = trimesh.Trimesh(**cat_meshes(meshes))
-    # Apply PowerPoint fixes to the reconstructed mesh
-    apply_powerpoint_fixes(reconstructed_mesh)
-    scene.add_geometry(reconstructed_mesh)
-    
-    # 2. Add camera frustums
+
+    # 1. Handle point cloud or mesh generation (Official MASt3R logic)
+    if as_pointcloud:
+        # Full pointcloud concatenation
+        pts = np.concatenate([p[m] for p, m in zip(pts3d, mask)]).reshape(-1, 3)
+        cols = np.concatenate([p[m] for p, m in zip(imgs, mask)]).reshape(-1, 3)
+
+        valid_msk = np.isfinite(pts.sum(axis=1))
+
+        if valid_msk.sum() == 0:
+            print("Warning: No valid 3D points in scene, skipping point cloud export")
+        else:
+            pct = trimesh.PointCloud(pts[valid_msk], colors=cols[valid_msk])
+            scene.add_geometry(pct)
+    else:
+        # Mesh generation
+        meshes = []
+        for i in range(len(imgs)):
+            pts3d_i = pts3d[i].reshape(imgs[i].shape)
+            msk_i = mask[i] & np.isfinite(pts3d_i.sum(axis=-1))
+            meshes.append(pts3d_to_trimesh(imgs[i], pts3d_i, msk_i))
+        mesh = trimesh.Trimesh(**cat_meshes(meshes))
+        scene.add_geometry(mesh)
+
+    # 2. Add each camera (Official MASt3R logic)
+    # Extra brightness boost for camera frustum textures (MeshLab has no lighting)
     for i, pose_c2w in enumerate(cams2world):
         camera_edge_color = CAM_COLORS[i % len(CAM_COLORS)]
-        add_scene_cam(scene, pose_c2w, camera_edge_color, imgs[i], focals[i],
-                      imsize=imgs[i].shape[1::-1], screen_width=cam_size)
-    
-    # 3. Orient the scene for better viewing (matching deprecated script logic)
-    rot = np.eye(4)
-    rot[:3, :3] = Rotation.from_euler('y', np.deg2rad(180)).as_matrix()
-    # Use first camera as reference for coordinate system
-    scene.apply_transform(np.linalg.inv(cams2world[0] @ OPENGL @ rot))
-    
-    outfile = os.path.join(outdir, 'reconstructed_scene.glb')
-    scene.export(file_obj=outfile)
-    print(f'Exported scene with cameras to {outfile}')
-    return outfile
+        # Boost brightness for camera textures to compensate for MeshLab's lack of lighting
+        cam_img = imgs[i]
+        # add_scene_cam handles the textured image quad internally
+        add_scene_cam(
+            scene,
+            pose_c2w,
+            camera_edge_color,
+            cam_img,
+            focals[i],
+            imsize=imgs[i].shape[1::-1],
+            screen_width=cam_size,
+        )
 
-def visualize(geometry, mode='mesh', window_name='3D Visualization'):
+    # 3. Apply the official orientation transform
+    rot = np.eye(4)
+    rot[:3, :3] = Rotation.from_euler("y", np.deg2rad(180)).as_matrix()
+    scene.apply_transform(np.linalg.inv(cams2world[0] @ OPENGL @ rot))
+
+    # 4. Export GLB (Official format)
+    os.makedirs(outdir, exist_ok=True)
+    glb_path = os.path.join(outdir, "reconstructed_scene.glb")
+    scene.export(file_obj=glb_path)
+    print(f"Exported scene to GLB: {glb_path}")
+
+    return glb_path
+
+
+def visualize(geometry, mode="mesh", window_name="3D Visualization"):
     """
     Visualize the geometry using Open3D.
     mode: 'mesh' or 'pointcloud'
@@ -270,12 +329,12 @@ def visualize(geometry, mode='mesh', window_name='3D Visualization'):
         print("Warning: No geometry to visualize.")
         return
 
-    if mode == 'pointcloud':
+    if mode == "pointcloud":
         # If geometry is a trimesh.PointCloud
         if isinstance(geometry, trimesh.PointCloud):
             pcd = o3d.geometry.PointCloud()
             pcd.points = o3d.utility.Vector3dVector(geometry.vertices)
-            if hasattr(geometry, 'colors') and geometry.colors is not None:
+            if hasattr(geometry, "colors") and geometry.colors is not None:
                 colors = np.asarray(geometry.colors)
                 if colors.dtype == np.uint8:
                     colors = colors.astype(np.float64) / 255.0
@@ -284,7 +343,10 @@ def visualize(geometry, mode='mesh', window_name='3D Visualization'):
         elif isinstance(geometry, trimesh.Trimesh):
             pcd = o3d.geometry.PointCloud()
             pcd.points = o3d.utility.Vector3dVector(geometry.vertices)
-            if hasattr(geometry.visual, 'vertex_colors') and geometry.visual.vertex_colors is not None:
+            if (
+                hasattr(geometry.visual, "vertex_colors")
+                and geometry.visual.vertex_colors is not None
+            ):
                 colors = np.asarray(geometry.visual.vertex_colors)
                 if colors.dtype == np.uint8:
                     colors = colors.astype(np.float64) / 255.0
@@ -293,24 +355,29 @@ def visualize(geometry, mode='mesh', window_name='3D Visualization'):
             # Fallback for numpy arrays (if points passed directly)
             pcd = o3d.geometry.PointCloud()
             pcd.points = o3d.utility.Vector3dVector(np.asarray(geometry))
-        
-        o3d.visualization.draw_geometries([pcd], window_name=window_name, width=800, height=600)
 
-    elif mode == 'mesh':
+        o3d.visualization.draw_geometries(
+            [pcd], window_name=window_name, width=800, height=600
+        )
+
+    elif mode == "mesh":
         if not isinstance(geometry, trimesh.Trimesh):
             print("Error: Visualization mode 'mesh' requires a Trimesh object.")
             return
-            
+
         o3d_mesh = o3d.geometry.TriangleMesh()
         o3d_mesh.vertices = o3d.utility.Vector3dVector(geometry.vertices)
         o3d_mesh.triangles = o3d.utility.Vector3iVector(geometry.faces)
-        
-        if hasattr(geometry.visual, 'vertex_colors') and geometry.visual.vertex_colors is not None:
+
+        if (
+            hasattr(geometry.visual, "vertex_colors")
+            and geometry.visual.vertex_colors is not None
+        ):
             colors = np.asarray(geometry.visual.vertex_colors)
             if colors.dtype == np.uint8:
                 colors = colors.astype(np.float64) / 255.0
             o3d_mesh.vertex_colors = o3d.utility.Vector3dVector(colors[:, :3])
-            
+
         o3d_mesh.compute_vertex_normals()
         o3d.visualization.draw_geometries(
             [o3d_mesh],
@@ -321,11 +388,13 @@ def visualize(geometry, mode='mesh', window_name='3D Visualization'):
             mesh_show_back_face=True,
         )
 
+
 def compute_surface_area(mesh):
     """Compute and return the surface area in cm²."""
     if mesh is None:
         return 0.0
     return mesh.area * 10000  # Convert m² to cm²
+
 
 def export_csv(filename, csv_data):
     """Export the data to the csv file"""

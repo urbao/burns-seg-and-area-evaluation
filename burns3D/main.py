@@ -37,7 +37,7 @@ def setup_cli():
     multi_parser.add_argument("--device", type=str, default="cuda", help="Computation device")
     multi_parser.add_argument("--use_c2f", action="store_true", help="Use Coarse-to-Fine (Sliding Window) inference for Pow3R")
     multi_parser.add_argument("--tsdf", action="store_true", default=True, help="Execute TSDF Fusion mesh reconstruction")
-    multi_parser.add_argument("--tsdf_voxel", type=float, default=0.004, help="Voxel size in meters")
+    multi_parser.add_argument("--tsdf_voxel", type=float, default=0.001, help="Voxel size in meters")
     multi_parser.add_argument("--tsdf_depth_max", type=float, default=3.0, help="Maximum depth for TSDF integration")
     multi_parser.add_argument("--metric_scale", action="store_true", default=True, help="Recover real-world scale using sensor data")
     multi_parser.add_argument("--metric_method", type=str, default="median", choices=["median", "simple_median", "ransac", "weighted_least_squares"], help="Method for metric scale recovery")
@@ -47,7 +47,6 @@ def setup_cli():
     multi_parser.add_argument("--bilateral", action="store_true", help="Apply bilateral filtering to sensor depth maps")
     multi_parser.add_argument("--statistical", action="store_true", help="Apply statistical outlier removal to sensor depth maps")
     multi_parser.add_argument("--mask_background", action="store_true", help="Use mask for TSDF fusion to generate object-only 3D model")
-    multi_parser.add_argument("--cam_size", type=float, default=0.05, help="Size of camera frustums in the exported scene")
 
     return parser.parse_args()
 

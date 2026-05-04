@@ -20,7 +20,7 @@ def run_multi_view_pipeline(args):
 
     # 1. Initialize Loader
     l = loader.Loader()
-    _, _, _, rgb_paths = l.load_captured_data(args.input_dir)
+    rgb_imgs, _, _, rgb_paths = l.load_captured_data(args.input_dir)
     
     if not rgb_paths:
         print("Error: No images found!")
@@ -45,7 +45,8 @@ def run_multi_view_pipeline(args):
         return
 
     # Extract raw data from scene
-    rgbimg = scene.imgs
+    rgbimg = to_numpy(scene.imgs)
+    rgbimg = to_numpy(rgb_imgs)
     pts3d = to_numpy(scene.get_pts3d())
     msk = to_numpy(scene.get_masks())
     pred_depths = to_numpy(scene.get_depthmaps())
@@ -54,6 +55,19 @@ def run_multi_view_pipeline(args):
     focals = scene.get_focals().cpu().detach().numpy()
     cams2world = scene.get_im_poses().cpu().detach().numpy()
     confs = to_numpy([c for c in scene.im_conf])
+    
+    # Export Visualizations & Point Cloud
+    output_dir = os.path.join(args.input_dir, "results")
+    os.makedirs(output_dir, exist_ok=True)
+    
+    # Export raw point cloud
+    utils.save_pointcloud_ply(output_dir, pts3d, rgbimg, msk, filename="scene_aligned.ply")
+    
+    # Export reconstructed scene with cameras
+    utils.export_reconstructed_scene(
+        output_dir, rgbimg, pts3d, msk, focals, cams2world, 
+        cam_size=getattr(args, 'cam_size', 0.05)
+    )
     
     # Get model output dimensions (Always needed for sensor data resizing and TSDF)
     target_h, target_w = pred_depths[0].shape
@@ -165,22 +179,10 @@ def run_multi_view_pipeline(args):
         row = [args.model, getattr(args, 'metric_method', 'none'), round(metric_scale_factor, 6), round(area_tsdf, 3), round(area_bpa, 3)]
         utils.export_csv(os.path.join(output_dir, "results.csv"), [header, row])
 
-    # 6. Export Visualizations & Point Cloud
-    output_dir = os.path.join(args.input_dir, "results")
-    os.makedirs(output_dir, exist_ok=True)
-    
-    # Export raw point cloud
-    utils.save_pointcloud_ply(output_dir, pts3d, rgbimg, msk, filename="scene_aligned.ply")
-    
-    # Export reconstructed scene with cameras
-    utils.export_reconstructed_scene(
-        output_dir, rgbimg, pts3d, msk, focals, cams2world, 
-        cam_size=getattr(args, 'cam_size', 0.05)
-    )
-    
     # Save visualizations
     if known_depths:
         utils.save_combined_depth_comparison(known_depths, pred_depths, output_dir)
     utils.save_conf_map(rgbimg, pred_depths, confs, output_dir)
+
     
     print(f"\n>> Multi-view reconstruction completed. Results in {output_dir}")

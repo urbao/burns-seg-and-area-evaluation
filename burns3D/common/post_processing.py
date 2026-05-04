@@ -11,7 +11,7 @@ def tsdf_fusion_mesh(
     intrinsics,
     cam_poses,
     masks=None,
-    voxel_length=0.004,
+    voxel_length=0.001,
     sdf_trunc=0.02,
     depth_trunc=3.0,
     debug=True,
@@ -90,7 +90,7 @@ def reconstruct_bpa_mesh(pcd, voxel_length, debug=True):
         pcd.orient_normals_consistent_tangent_plane(100)
 
     # BPA radii
-    radii = [voxel_length * 1.0, voxel_length * 1.5, voxel_length * 2.0]
+    radii = [voxel_length * 0.8, voxel_length * 1.0, voxel_length * 1.2, voxel_length * 1.5]
     
     mesh = o3d.geometry.TriangleMesh.create_from_point_cloud_ball_pivoting(
         pcd, o3d.utility.DoubleVector(radii)
