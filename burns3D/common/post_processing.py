@@ -37,13 +37,12 @@ def tsdf_fusion_mesh(
     )
 
     for i, (depth, color, pose) in enumerate(zip(depths, colors, cam_poses)):
-        # Ensure depth is in mm for Open3D (scale 1000.0)
-        # However, main_final.py uses scale 10000.0, let's stick to what works.
+        # Ensure depth is in mm for Open3D (scale 10000.0 as per main_deprecated.py)
         depth_img = np.ascontiguousarray((depth * 10000).astype(np.uint16))
         color_img = np.ascontiguousarray((color * 255).astype(np.uint8))
         
         if masks is not None:
-            mask = masks[i]
+            mask = masks[i].astype(bool) # Ensure boolean
             depth_img[~mask] = 0
             # Apply mask to color
             mask_3d = np.repeat(mask[:, :, np.newaxis], 3, axis=2)
@@ -166,6 +165,19 @@ def apply_powerpoint_fixes(geometry):
         mesh.faces = np.vstack((orig_faces, back_faces))
         mesh.visual.vertex_colors = np.vstack((orig_colors, back_colors))
     
+    # Force Unlit material with white base color for PowerPoint
+    try:
+        from trimesh.visual.material import PBRMaterial
+        # PowerPoint likes low metallic and high roughness for vertex colors
+        mesh.visual.material = PBRMaterial(
+            unlit=True, 
+            metallicFactor=0.0, 
+            roughnessFactor=1.0,
+            baseColorFactor=[255, 255, 255, 255]
+        )
+    except Exception:
+        pass
+
     return mesh
 
 
@@ -176,7 +188,7 @@ def export_mesh_glb_fixed(mesh, output_path):
     if isinstance(mesh, o3d.geometry.TriangleMesh):
         mesh = open3d_to_trimesh(mesh)
     
-    apply_powerpoint_fixes(mesh)
+    mesh = apply_powerpoint_fixes(mesh)
     mesh.export(output_path)
     print(f"    Exported GLB to {output_path}")
 

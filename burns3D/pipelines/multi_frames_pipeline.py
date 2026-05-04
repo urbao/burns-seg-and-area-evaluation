@@ -49,6 +49,9 @@ def run_multi_view_pipeline(args):
     pts3d = to_numpy(scene.get_pts3d())
     msk = to_numpy(scene.get_masks())
     pred_depths = to_numpy(scene.get_depthmaps())
+    
+    # Get focal lengths and poses for export
+    focals = scene.get_focals().cpu().detach().numpy()
     cams2world = scene.get_im_poses().cpu().detach().numpy()
     confs = to_numpy([c for c in scene.im_conf])
     
@@ -79,7 +82,9 @@ def run_multi_view_pipeline(args):
             if d.shape != (target_h, target_w):
                 d = cv2.resize(d, (target_w, target_h), interpolation=cv2.INTER_NEAREST)
             if m is not None and m.shape != (target_h, target_w):
-                m = cv2.resize(m, (target_w, target_h), interpolation=cv2.INTER_NEAREST)
+                # Ensure bool -> uint8 -> resize -> bool
+                m_u8 = cv2.resize(m.astype(np.uint8), (target_w, target_h), interpolation=cv2.INTER_NEAREST)
+                m = m_u8 > 0
             
             known_depths.append(d)
             valid_masks.append(m if m is not None else np.ones_like(d, dtype=bool))
@@ -166,6 +171,12 @@ def run_multi_view_pipeline(args):
     
     # Export raw point cloud
     utils.save_pointcloud_ply(output_dir, pts3d, rgbimg, msk, filename="scene_aligned.ply")
+    
+    # Export reconstructed scene with cameras
+    utils.export_reconstructed_scene(
+        output_dir, rgbimg, pts3d, msk, focals, cams2world, 
+        cam_size=getattr(args, 'cam_size', 0.05)
+    )
     
     # Save visualizations
     if known_depths:

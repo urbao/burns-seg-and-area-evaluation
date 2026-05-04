@@ -5,6 +5,9 @@ import trimesh
 import os
 import matplotlib.pyplot as plt
 from mpl_toolkits.axes_grid1 import make_axes_locatable
+from scipy.spatial.transform import Rotation
+import sys
+from pathlib import Path
 
 def apply_powerpoint_fixes(geometry):
     """
@@ -209,6 +212,54 @@ def save_conf_map(rgb_imgs, depths, confs, output_dir):
     plt.savefig(viz_file, dpi=150, bbox_inches="tight")
     plt.close()
     print(f"Saved visualization to {viz_file}")
+
+def export_reconstructed_scene(outdir, imgs, pts3d, mask, focals, cams2world, cam_size=0.05):
+    """
+    Export the entire reconstructed scene including camera frustums to a GLB file.
+    Optimized for orientation and fixes for PowerPoint.
+    """
+    # Dynamic imports from dust3r.viz
+    BASE_DIR = Path(__file__).parent.parent / "multi_frames" / "dust3r"
+    if str(BASE_DIR) not in sys.path:
+        sys.path.append(str(BASE_DIR))
+    
+    from dust3r.viz import pts3d_to_trimesh, cat_meshes, add_scene_cam, CAM_COLORS, OPENGL
+    from dust3r.utils.device import to_numpy
+
+    pts3d = to_numpy(pts3d)
+    imgs = to_numpy(imgs)
+    focals = to_numpy(focals)
+    cams2world = to_numpy(cams2world)
+    mask = to_numpy(mask)
+    
+    scene = trimesh.Scene()
+    
+    # 1. Add reconstructed object
+    meshes = []
+    for i in range(len(imgs)):
+        meshes.append(pts3d_to_trimesh(imgs[i], pts3d[i], mask[i]))
+    
+    reconstructed_mesh = trimesh.Trimesh(**cat_meshes(meshes))
+    # Apply PowerPoint fixes to the reconstructed mesh
+    apply_powerpoint_fixes(reconstructed_mesh)
+    scene.add_geometry(reconstructed_mesh)
+    
+    # 2. Add camera frustums
+    for i, pose_c2w in enumerate(cams2world):
+        camera_edge_color = CAM_COLORS[i % len(CAM_COLORS)]
+        add_scene_cam(scene, pose_c2w, camera_edge_color, imgs[i], focals[i],
+                      imsize=imgs[i].shape[1::-1], screen_width=cam_size)
+    
+    # 3. Orient the scene for better viewing (matching deprecated script logic)
+    rot = np.eye(4)
+    rot[:3, :3] = Rotation.from_euler('y', np.deg2rad(180)).as_matrix()
+    # Use first camera as reference for coordinate system
+    scene.apply_transform(np.linalg.inv(cams2world[0] @ OPENGL @ rot))
+    
+    outfile = os.path.join(outdir, 'reconstructed_scene.glb')
+    scene.export(file_obj=outfile)
+    print(f'Exported scene with cameras to {outfile}')
+    return outfile
 
 def visualize(geometry, mode='mesh', window_name='3D Visualization'):
     """

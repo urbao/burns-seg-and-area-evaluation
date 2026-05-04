@@ -87,7 +87,10 @@ class Loader:
                 tw, th = target_size
                 if rgb is not None: rgb = cv2.resize(rgb, (tw, th))
                 if depth is not None: depth = cv2.resize(depth, (tw, th), interpolation=cv2.INTER_NEAREST)
-                if mask is not None: mask = cv2.resize(mask, (tw, th), interpolation=cv2.INTER_NEAREST)
+                if mask is not None: 
+                    # Resize as uint8 then convert back to bool
+                    mask_u8 = cv2.resize(mask.astype(np.uint8), (tw, th), interpolation=cv2.INTER_NEAREST)
+                    mask = mask_u8 > 0
 
             self.rgbs.append(rgb)
             self.masks.append(mask)
@@ -140,14 +143,15 @@ class Loader:
             m = self.masks[i]
             if m is not None:
                 if m.shape != (target_h, target_w):
-                    m = cv2.resize(m, (target_w, target_h), interpolation=cv2.INTER_NEAREST)
-                img_dict['valid_mask'] = torch.from_numpy(m > 0).view(1, target_h, target_w)
+                    # Ensure bool -> uint8 -> resize -> bool
+                    m_u8 = cv2.resize(m.astype(np.uint8), (target_w, target_h), interpolation=cv2.INTER_NEAREST)
+                    m = m_u8 > 0
+                img_dict['valid_mask'] = torch.from_numpy(m).view(1, target_h, target_w)
             
             # Prepare Intrinsics
             K = self.get_intrinsics()
             if K is not None:
                 # We need the original resolution to scale correctly
-                # Loader stores the resolution of the last loaded depth
                 K_scaled = self.rescale_intrinsics(K, self.width, self.height, target_w, target_h)
                 img_dict['camera_intrinsics'] = torch.from_numpy(K_scaled).float().unsqueeze(0)
         
@@ -217,7 +221,8 @@ class Loader:
     def _load_mask(self, path):
         if not path or not path.exists(): return None
         mask_data = np.fromfile(str(path), dtype=np.uint8)
-        return cv2.imdecode(mask_data, cv2.IMREAD_GRAYSCALE)
+        mask = cv2.imdecode(mask_data, cv2.IMREAD_GRAYSCALE)
+        return (mask > 127) if mask is not None else None
 
     def _load_depth(self, path, depth_scale):
         if not path or not path.exists(): return None
@@ -238,9 +243,10 @@ class Loader:
 
     def _compute_point_cloud(self, depth, mask, rgb):
         if depth is None: return [], []
+        # mask is already bool from _load_mask
         if self.masked_only and mask is not None:
-            valid_indices = np.argwhere(mask > 0)
-            valid_depth = depth[mask > 0]
+            valid_indices = np.argwhere(mask)
+            valid_depth = depth[mask]
         else:
             valid_indices = np.argwhere(depth > 0)
             valid_depth = depth[depth > 0]

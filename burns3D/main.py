@@ -47,6 +47,7 @@ def setup_cli():
     multi_parser.add_argument("--bilateral", action="store_true", help="Apply bilateral filtering to sensor depth maps")
     multi_parser.add_argument("--statistical", action="store_true", help="Apply statistical outlier removal to sensor depth maps")
     multi_parser.add_argument("--mask_background", action="store_true", help="Use mask for TSDF fusion to generate object-only 3D model")
+    multi_parser.add_argument("--cam_size", type=float, default=0.05, help="Size of camera frustums in the exported scene")
 
     return parser.parse_args()
 
