@@ -4,6 +4,7 @@ import torch
 import cv2
 import numpy as np
 from pathlib import Path
+from datetime import datetime
 
 # Add model directories to sys.path for top-level imports
 ROOT_DIR = Path(__file__).parent.parent
@@ -27,6 +28,28 @@ def run_multi_view_pipeline(args):
     """
     print(f"\n>> Starting Multi-View Pipeline on: {args.input_dir}")
     print(f"   Model: {args.model}, Resolution: {args.resolution}")
+
+    # 0. Generate Unique Output Directory
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    
+    # Construct run name based on impactful arguments
+    run_name = f"{timestamp}_{args.model}"
+    if args.model == "pow3r":
+        run_name += "_c2f" if getattr(args, 'use_c2f', False) else "_noc2f"
+    
+    if getattr(args, 'metric_scale', False):
+        run_name += f"_{args.metric_method}"
+    else:
+        run_name += "_unscaled"
+        
+    run_name += f"_thr{args.min_conf_thr}"
+    
+    if getattr(args, 'tsdf', False):
+        run_name += f"_vox{args.tsdf_voxel}"
+        
+    output_dir = os.path.join(args.input_dir, "results", run_name)
+    os.makedirs(output_dir, exist_ok=True)
+    print(f"   Output Directory: {output_dir}")
 
     # 1. Initialize Loader
     l = loader.Loader()
@@ -66,17 +89,11 @@ def run_multi_view_pipeline(args):
     confs = to_numpy([c for c in scene.im_conf])
     
     # Export Visualizations & Point Cloud
-    output_dir = os.path.join(args.input_dir, "results")
-    os.makedirs(output_dir, exist_ok=True)
-    
     # Export raw point cloud
     utils.save_pointcloud_ply(output_dir, pts3d, rgbimg, msk, filename="scene_aligned.ply")
     
     # Export reconstructed scene with cameras
-    utils.export_reconstructed_scene(
-        output_dir, rgbimg, pts3d, msk, focals, cams2world, 
-        cam_size=getattr(args, 'cam_size', 0.05)
-    )
+    utils.export_reconstructed_scene(output_dir, rgbimg, pts3d, msk, focals, cams2world, cam_size=0.05)
     
     # Get model output dimensions (Always needed for sensor data resizing and TSDF)
     target_h, target_w = pred_depths[0].shape
@@ -136,7 +153,12 @@ def run_multi_view_pipeline(args):
         print("\n>> Starting Mesh Reconstruction (TSDF Fusion)...")
         # Extract intrinsics for TSDF (scaled to model resolution)
         K_scaled = l.rescale_intrinsics(l.get_intrinsics(), l.width, l.height, target_w, target_h)
-        
+        print("↓↓↓ Original K ↓↓↓")
+        for row in l.get_intrinsics():
+            print("[ " + "  ".join(f"{v:8.3f}" for v in row) + " ]")
+        print("↓↓↓ Rescaled K ↓↓↓")
+        for row in K_scaled:
+            print("[ " + "  ".join(f"{v:8.3f}" for v in row) + " ]")
         # Fuse frames into TSDF volume
         tsdf_mesh, tsdf_pcd = pp.tsdf_fusion_mesh(
             depths=pred_depths,
@@ -164,14 +186,9 @@ def run_multi_view_pipeline(args):
         refined_bpa_mesh = pp.postprocess_mesh(bpa_mesh)
 
         # Export Meshes
-        output_dir = os.path.join(args.input_dir, "results")
-        os.makedirs(output_dir, exist_ok=True)
-
-        # utils.export(pp.open3d_to_trimesh(refined_tsdf_mesh), os.path.join(output_dir, "tsdf_volume_final.obj"))
         pp.export_mesh_obj_fixed(refined_tsdf_mesh, os.path.join(output_dir, "tsdf_volume_final.obj"))
         pp.export_mesh_glb_fixed(refined_tsdf_mesh, os.path.join(output_dir, "tsdf_volume_final.glb"))
         
-        # utils.export(pp.open3d_to_trimesh(refined_bpa_mesh), os.path.join(output_dir, "tsdf_bpa_final.obj"))
         pp.export_mesh_obj_fixed(refined_bpa_mesh, os.path.join(output_dir, "tsdf_bpa_final.obj"))
         pp.export_mesh_glb_fixed(refined_bpa_mesh, os.path.join(output_dir, "tsdf_bpa_final.glb"))
 

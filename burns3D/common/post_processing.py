@@ -204,7 +204,6 @@ def export_mesh_obj_fixed(mesh, output_path, apply_gamma_correction=False):
     if isinstance(mesh, o3d.geometry.TriangleMesh):
         mesh = open3d_to_trimesh(mesh)
 
-    mesh = apply_powerpoint_fixes(mesh, apply_gamma_correction)
     mesh.export(output_path)
     print(f"    Exported OBJ to {output_path}")
 
@@ -233,7 +232,7 @@ def postprocess_mesh(
     
     Args:
         mesh: open3d.geometry.TriangleMesh or pymeshlab.Mesh
-        smooth_iterations: Number of Taubin smoothing passes.
+        smooth_iterations: Number of Laplacian smoothing passes.
         keep_largest_clusters_ratio: Fraction of faces below which small components are removed.
         fill_holes: Whether to close holes in the mesh.
         decimation_fraction: If set (0-1), reduces the face count to this fraction of the original.
@@ -286,7 +285,9 @@ def postprocess_mesh(
     if smooth_iterations > 0:
         print(f"    Applying Taubin smoothing ({smooth_iterations} iterations)...")
         # Taubin maintains volume better than Laplacian smoothing
-        ms.apply_filter('apply_coord_taubin_smoothing', stepsmoothnum=smooth_iterations)
+        # ms.apply_filter('apply_coord_taubin_smoothing', stepsmoothnum=smooth_iterations)
+        # But Laplacian filter can fix the jagged edges of TSDF volume
+        ms.apply_filter('apply_coord_laplacian_smoothing', stepsmoothnum=smooth_iterations, boundary=True, cotangentweight=True, selected=False)
 
     # 6. Remove Small Connected Components
     print("    Removing isolated components...")
@@ -296,7 +297,7 @@ def postprocess_mesh(
 
     # 7. Convert back to Open3D
     result_mesh = pymeshlab_to_open3d(ms.current_mesh())
-    
+
     exec_time = time.time() - start_time
     print(f"    Refinement complete! Time: {exec_time:.2f}s")
     print(f"    Output: {len(result_mesh.vertices)} vertices, {len(result_mesh.triangles)} faces")

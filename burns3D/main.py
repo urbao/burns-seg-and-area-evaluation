@@ -33,7 +33,7 @@ def setup_cli():
     multi_parser = subparsers.add_parser("multi", help="Run multi-view reconstruction pipeline (DUSt3R/MASt3R/Pow3R)")
     multi_parser.add_argument("--input_dir", type=str, required=True, help="Directory containing view images and sensor data")
     multi_parser.add_argument("--model", type=str, choices=["dust3r", "mast3r", "pow3r"], default="pow3r")
-    multi_parser.add_argument("--resolution", type=int, default=1280, help="Image resolution for model inference")
+    multi_parser.add_argument("--resolution", type=int, default=512, help="Image resolution for model inference")
     multi_parser.add_argument("--device", type=str, default="cuda", help="Computation device")
     multi_parser.add_argument("--use_c2f", action="store_true", help="Use Coarse-to-Fine (Sliding Window) inference for Pow3R")
     multi_parser.add_argument("--tsdf", action="store_true", default=True, help="Execute TSDF Fusion mesh reconstruction")
