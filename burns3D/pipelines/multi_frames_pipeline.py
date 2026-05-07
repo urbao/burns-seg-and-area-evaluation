@@ -67,11 +67,11 @@ def run_multi_view_pipeline(args):
         imgs = l.load_auxiliary_data(imgs)
         # Passing use_c2f flag from CLI args
         use_c2f = getattr(args, 'use_c2f', False)
-        scene = pow3r_wrapper.run_pow3r_inference_with_data(imgs, device=args.device, use_c2f=use_c2f)
+        scene = pow3r_wrapper.run_pow3r_inference_with_data(imgs, device=args.device, use_c2f=use_c2f, min_conf_thr=1.0)
     elif args.model == "dust3r":
-        scene = dust3r_wrapper.run_dust3r_inference(rgb_paths, device=args.device, resolution=args.resolution)
+        scene = dust3r_wrapper.run_dust3r_inference(rgb_paths, device=args.device, resolution=args.resolution, min_conf_thr=1.0)
     elif args.model == "mast3r":
-        scene = mast3r_wrapper.run_mast3r_inference(rgb_paths, device=args.device, resolution=args.resolution)
+        scene = mast3r_wrapper.run_mast3r_inference(rgb_paths, device=args.device, resolution=args.resolution, min_conf_thr=1.0)
 
     if scene is None:
         print("Error: Model inference failed.")
@@ -81,25 +81,34 @@ def run_multi_view_pipeline(args):
     rgbimg = to_numpy(scene.imgs)
     pts3d = to_numpy(scene.get_pts3d())
     msk = to_numpy(scene.get_masks())
-    pred_depths = to_numpy(scene.get_depthmaps())
+    pred_depths_raw = to_numpy(scene.get_depthmaps())
     
     # Get focal lengths and poses for export
     focals = scene.get_focals().cpu().detach().numpy()
     cams2world = scene.get_im_poses().cpu().detach().numpy()
-    confs = to_numpy([c for c in scene.im_conf])
+    
+    # Extract and normalize confidence maps to [0, 1]
+    raw_confs = to_numpy([c for c in scene.im_conf])
+    confs = []
+    for c in raw_confs:
+        c_min, c_max = c.min(), c.max()
+        norm_c = (c - c_min) / (c_max - c_min) if c_max > c_min else np.ones_like(c)
+        confs.append(norm_c)
+    confs = np.array(confs)
     
     # Export Visualizations & Point Cloud
     # Export raw point cloud
-    utils.save_pointcloud_ply(output_dir, pts3d, rgbimg, msk, filename="scene_aligned.ply")
+    utils.save_pointcloud_ply(output_dir, pts3d, rgbimg, msk, filename="raw_scene.ply")
     
-    # Export reconstructed scene with cameras
-    utils.export_reconstructed_scene(output_dir, rgbimg, pts3d, msk, focals, cams2world, cam_size=0.05)
+    # Export raw reconstructed scene with cameras
+    utils.export_reconstructed_scene(output_dir, rgbimg, pts3d, msk, focals, cams2world, 'raw_scene.glb', cam_size=0.05)
     
     # Get model output dimensions (Always needed for sensor data resizing and TSDF)
-    target_h, target_w = pred_depths[0].shape
+    target_h, target_w = pred_depths_raw[0].shape
     
     # Initialize variables for optional steps
     known_depths = []
+    pred_depths = []
     valid_masks = []
     refined_tsdf_mesh = None
     refined_bpa_mesh = None
@@ -136,14 +145,21 @@ def run_multi_view_pipeline(args):
         
         try:
             recovery_func = metric_recovery.get_recovery_method(method)
-            metric_scale_factor = recovery_func(pred_depths, known_depths, valid_masks, confs, args.min_conf_thr)
+            metric_scale_factor = recovery_func(pred_depths_raw, known_depths, valid_masks, confs, args.min_conf_thr)
             
             # Apply scale factor to extracted data
             if metric_scale_factor != 1.0:
                 print(f"   Applying scale factor: {metric_scale_factor:.4f}")
                 pts3d = [p * metric_scale_factor for p in pts3d]
-                pred_depths = [p * metric_scale_factor for p in pred_depths]
+                pred_depths = [p * metric_scale_factor for p in pred_depths_raw]
                 cams2world[:, :3, 3] *= metric_scale_factor
+                # Export Visualizations & Point Cloud
+                # Export scaled point cloud
+                utils.save_pointcloud_ply(output_dir, pts3d, rgbimg, msk, filename='scaled_scene.ply')
+                # Export scaled reconstructed scene with cameras
+                utils.export_reconstructed_scene(output_dir, rgbimg, pts3d, msk, focals, cams2world, 'scaled_scene.glb', cam_size=0.05)
+            else:
+                pred_depths = pred_depths_raw
         except Exception as e:
             print(f"   Error during metric scale recovery: {e}")
             print("   Proceeding with unscaled reconstruction.")
@@ -209,8 +225,8 @@ def run_multi_view_pipeline(args):
 
     # Save visualizations
     if known_depths:
-        utils.save_combined_depth_comparison(known_depths, pred_depths, output_dir)
-    utils.save_conf_map(rgbimg, pred_depths, confs, output_dir)
+        # utils.save_combined_depth_comparison(known_depths, pred_depths, output_dir)
+        utils.save_conf_map(rgbimg, pred_depths_raw, confs, known_depths, pred_depths, output_dir)
 
     
     print(f"\n>> Multi-view reconstruction completed. Results in {output_dir}")

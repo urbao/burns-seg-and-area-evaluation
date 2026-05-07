@@ -1,0 +1,2 @@
+model,metric_method,scale_factor,TSDF_area,BPA_area
+pow3r,median,1.913768,39.534,40.9

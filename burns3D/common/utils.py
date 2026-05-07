@@ -3,6 +3,7 @@ import numpy as np
 import open3d as o3d
 import trimesh
 import os
+import copy
 import matplotlib.pyplot as plt
 from mpl_toolkits.axes_grid1 import make_axes_locatable
 from scipy.spatial.transform import Rotation
@@ -155,79 +156,79 @@ def save_pointcloud_ply(outdir, pts3d, colors, mask, filename="scene.ply"):
     print(f"Exported PLY to {outfile}")
     return outfile
 
-
-def save_combined_depth_comparison(
-    known_list, pred_list, output_dir, vmin=0.0, vmax=1.0
-):
+def save_conf_map(rgb_imgs, pred_depths_raw, confs, known_depths, pred_depths, output_dir):
     """
-    Save side-by-side comparison of known and predicted depths.
-    """
-    save_path = os.path.join(output_dir, "depth_comparisons")
-    os.makedirs(save_path, exist_ok=True)
-
-    for i, (k_depth, p_depth) in enumerate(zip(known_list, pred_list)):
-        k_depth = k_depth.squeeze()
-        p_depth = p_depth.squeeze()
-
-        fig, axes = plt.subplots(1, 2, figsize=(12, 5))
-
-        def add_colorbar(im, ax):
-            divider = make_axes_locatable(ax)
-            cax = divider.append_axes("right", size="5%", pad=0.1)
-            plt.colorbar(im, cax=cax)
-
-        im0 = axes[0].imshow(k_depth, cmap="jet", vmin=vmin, vmax=vmax)
-        axes[0].set_title(f"View {i}: Known Depth")
-        axes[0].axis("off")
-        add_colorbar(im0, axes[0])
-
-        im1 = axes[1].imshow(p_depth, cmap="jet", vmin=vmin, vmax=vmax)
-        axes[1].set_title(f"View {i}: Pred Depth")
-        axes[1].axis("off")
-        add_colorbar(im1, axes[1])
-
-        out_filename = os.path.join(save_path, f"comparison_view_{i:03d}.png")
-        plt.tight_layout()
-        plt.savefig(out_filename, bbox_inches="tight")
-        plt.close(fig)
-
-    print(f"Saved depth comparisons to {save_path}")
-
-
-def save_conf_map(rgb_imgs, depths, confs, output_dir):
-    """
-    Save visualization of RGB, Depth, and Confidence maps.
+    Save visualization of RGB, RealSense Depth, Predicted Depth, and Confidence maps.
+    Only shows titles on the first row and minimizes spacing between rows.
     """
     n_views = len(rgb_imgs)
-    n_cols = min(n_views, 3)
-    n_rows = (n_views + n_cols - 1) // n_cols
-    fig, axes = plt.subplots(n_rows, n_cols * 3, figsize=(4 * n_cols * 3, 4 * n_rows))
-    if n_rows == 1:
+    n_cols = 5
+    
+    fig, axes = plt.subplots(n_views, n_cols, figsize=(4.0 * n_cols, 2.0 * n_views), 
+                             gridspec_kw={'hspace': 0.15, 'wspace': 0.1})
+    
+    if n_views == 1:
         axes = axes.reshape(1, -1)
 
+    def add_colorbar(im, ax, label=""):
+        divider = make_axes_locatable(ax)
+        cax = divider.append_axes("right", size="3%", pad=0.05)
+        vmin, vmax = im.get_clim()
+        ticks = np.linspace(vmin, vmax, 5) 
+        cbar = plt.colorbar(im, cax=cax, ticks=ticks, format='%.2f')
+        if label:
+            cbar.set_label(label, fontsize=10)
+        cbar.ax.tick_params(labelsize=10)
+
     for i in range(n_views):
-        row, col = i // n_cols, (i % n_cols) * 3
-        axes[row, col].imshow(rgb_imgs[i])
-        axes[row, col].set_title(f"RGB {i}")
-        axes[row, col].axis("off")
+        # 1. RGB Image
+        axes[i, 0].imshow(rgb_imgs[i])
+        if i == 0: axes[i, 0].set_title("RGB") 
+        axes[i, 0].axis("off")
 
-        axes[row, col + 1].imshow(depths[i], cmap="viridis")
-        axes[row, col + 1].set_title(f"Depth {i}")
-        axes[row, col + 1].axis("off")
+        # 2. Predicted Depth Raw
+        p_depth_raw = pred_depths_raw[i].squeeze()
+        im1 = axes[i, 1].imshow(p_depth_raw, cmap="magma_r")
+        if i == 0: axes[i, 1].set_title("Raw Predicted Depth (a.u.)", fontsize=12)
+        add_colorbar(im1, axes[i, 1])
+        axes[i, 1].axis("off")
 
-        axes[row, col + 2].imshow(confs[i], cmap="jet")
-        axes[row, col + 2].set_title(f"Conf {i}")
-        axes[row, col + 2].axis("off")
+        # 3. Confidence Score Map
+        conf = confs[i].squeeze()
+        im2 = axes[i, 2].imshow(conf, cmap="jet", vmin=0, vmax=1)
+        if i == 0: axes[i, 2].set_title("Confidence", fontsize=12)
+        add_colorbar(im2, axes[i, 2])
+        axes[i, 2].axis("off")
 
-    plt.tight_layout()
-    viz_file = os.path.join(output_dir, "view_visualization.png")
+        # 4. RealSense Depth (Known)
+        if known_depths is not None and len(known_depths) > i:
+            k_depth = known_depths[i].squeeze().copy()
+            my_cmap = copy.copy(plt.get_cmap("magma_r"))
+            my_cmap.set_bad(color='black')
+            k_depth[k_depth <= 0] = np.nan
+            im3 = axes[i, 3].imshow(k_depth, cmap=my_cmap, vmin=0.07, vmax=0.50)
+            if i == 0: axes[i, 3].set_title("RealSense Depth (m)", fontsize=12)
+            add_colorbar(im3, axes[i, 3])
+        else:
+            axes[i, 3].text(0.5, 0.5, "N/A", ha='center', va='center')
+        axes[i, 3].axis("off")
+
+        # 5. Predicted Depth
+        p_depth = pred_depths[i].squeeze()
+        im4 = axes[i, 4].imshow(p_depth, cmap="magma_r", vmin=0.07, vmax=0.50)
+        if i == 0: axes[i, 4].set_title("Scaled Predicted Depth (m)", fontsize=12)
+        add_colorbar(im4, axes[i, 4])
+        axes[i, 4].axis("off")
+
+    plt.subplots_adjust(left=0.05, right=0.95, top=0.92, bottom=0.05)
+    viz_file = os.path.join(output_dir, "viz_summary.png")
     plt.savefig(viz_file, dpi=150, bbox_inches="tight")
     plt.close()
     print(f"Saved visualization to {viz_file}")
 
 
 def export_reconstructed_scene(
-    outdir, imgs, pts3d, mask, focals, cams2world, cam_size=0.05, as_pointcloud=True
+    outdir, imgs, pts3d, mask, focals, cams2world, filename, cam_size=0.05, as_pointcloud=True
 ):
     """
     Export the reconstructed 3D scene based on the official MASt3R/DUSt3R demo logic.
@@ -313,7 +314,7 @@ def export_reconstructed_scene(
 
     # 4. Export GLB (Official format)
     os.makedirs(outdir, exist_ok=True)
-    glb_path = os.path.join(outdir, "reconstructed_scene.glb")
+    glb_path = os.path.join(outdir, filename)
     scene.export(file_obj=glb_path)
     print(f"Exported scene to GLB: {glb_path}")
 

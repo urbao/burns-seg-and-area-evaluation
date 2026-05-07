@@ -19,12 +19,8 @@ def compute_ransac_scale_factor(pred_depths, known_depths, masks, confs, min_con
     all_known = []
     
     for pred_d, known_d, mask, conf in zip(pred_depths, known_depths, masks, confs):
-        # Normalize confidence
-        c_min, c_max = conf.min(), conf.max()
-        norm_conf = (conf - c_min) / (c_max - c_min) if c_max > c_min else np.ones_like(conf)
-
         # Condition: mask > 0 & depths > 0 & high confidence
-        valid = (mask > 0) & (pred_d > 0) & (known_d > 0) & (norm_conf > min_conf_thre)
+        valid = (mask > 0) & (pred_d > 0) & (known_d > 0) & (conf > min_conf_thre)
 
         if valid.sum() > 50:
             all_pred.append(pred_d[valid])

@@ -1,0 +1,2 @@
+model,metric_method,scale_factor,TSDF_area,BPA_area
+dust3r,median,0.186083,50.578,58.587

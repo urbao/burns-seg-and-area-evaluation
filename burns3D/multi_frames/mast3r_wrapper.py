@@ -16,7 +16,7 @@ from dust3r.utils.image import load_images
 from dust3r.image_pairs import make_pairs
 from dust3r.cloud_opt import global_aligner, GlobalAlignerMode
 
-def run_mast3r_inference(image_paths, ckpt_path=None, device='cuda', batch_size=1, resolution=512, mode=GlobalAlignerMode.ModularPointCloudOptimizer):
+def run_mast3r_inference(image_paths, ckpt_path=None, device='cuda', batch_size=1, resolution=512, mode=GlobalAlignerMode.ModularPointCloudOptimizer, min_conf_thr=1.0):
     """
     Run MASt3R inference on a list of image paths.
     Returns the aligned scene object.
@@ -38,7 +38,7 @@ def run_mast3r_inference(image_paths, ckpt_path=None, device='cuda', batch_size=
     output = dust3r_inference(pairs, model, device, batch_size=batch_size)
     
     # Global Alignment
-    scene = global_aligner(output, device=device, mode=mode)
+    scene = global_aligner(output, device=device, mode=mode, min_conf_thr=min_conf_thr)
     
     if mode in [GlobalAlignerMode.PointCloudOptimizer, GlobalAlignerMode.ModularPointCloudOptimizer]:
         print(f"Running global alignment optimization ({mode.value})...")

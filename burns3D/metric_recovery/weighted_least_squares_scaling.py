@@ -23,17 +23,13 @@ def compute_weighted_least_squares_scale_factor(pred_depths, known_depths, masks
     total_points = 0
     
     for pred_d, known_d, mask, conf in zip(pred_depths, known_depths, masks, confs):
-        # Normalize confidence to [0, 1]
-        c_min, c_max = conf.min(), conf.max()
-        norm_conf = (conf - c_min) / (c_max - c_min) if c_max > c_min else np.ones_like(conf)
-
         # Condition: mask > 0 & depths > 0 & high confidence
-        valid = (mask > 0) & (pred_d > 0) & (known_d > 0) & (norm_conf > min_conf_thre)
+        valid = (mask > 0) & (pred_d > 0) & (known_d > 0) & (conf > min_conf_thre)
 
         if valid.sum() > 50:
             p = pred_d[valid]
             k = known_d[valid]
-            w = norm_conf[valid]
+            w = conf[valid]
             
             numerator += np.sum(w * p * k)
             denominator += np.sum(w * p * p)

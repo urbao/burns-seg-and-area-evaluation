@@ -16,16 +16,8 @@ def compute_median_scale_factor(pred_depths, known_depths, masks, confs, min_con
     """
     ratios = []
     for pred_d, known_d, mask, conf in zip(pred_depths, known_depths, masks, confs):
-        # 1. Normalize confidence scores to [0, 1]
-        c_min, c_max = conf.min(), conf.max()
-        if c_max > c_min:
-            norm_conf = (conf - c_min) / (c_max - c_min)
-        else:
-            norm_conf = np.ones_like(conf)
-
-        # 2. Update Valid Mask
-        # Condition: mask > 0 & depths > 0 & normalized confidence > threshold
-        valid = (mask > 0) & (pred_d > 0) & (known_d > 0) & (norm_conf > min_conf_thre)
+        # Condition: mask > 0 & depths > 0 & confidence > threshold
+        valid = (mask > 0) & (pred_d > 0) & (known_d > 0) & (conf > min_conf_thre)
 
         # 3. Compute ratio for valid samples
         if valid.sum() > 50:

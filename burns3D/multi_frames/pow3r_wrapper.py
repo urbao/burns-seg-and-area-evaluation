@@ -45,7 +45,7 @@ def run_pow3r_pairwise_inference(slider, pairs, device, use_c2f=True):
 
 def run_pow3r_inference_with_data(imgs, ckpt_path=None, device='cuda', 
                                  mode=GlobalAlignerMode.ModularPointCloudOptimizer, 
-                                 use_c2f=True):
+                                 use_c2f=True, min_conf_thr=1.0):
     """
     Run Pow3R inference on pre-loaded and decorated image dictionaries.
     """
@@ -75,7 +75,7 @@ def run_pow3r_inference_with_data(imgs, ckpt_path=None, device='cuda',
     output = collate_with_cat(results)
     
     # Global Alignment
-    scene = global_aligner(output, device=device, mode=mode)
+    scene = global_aligner(output, device=device, mode=mode, min_conf_thr=min_conf_thr)
     
     if mode in [GlobalAlignerMode.PointCloudOptimizer, GlobalAlignerMode.ModularPointCloudOptimizer]:
         # Enforce known intrinsics if available
