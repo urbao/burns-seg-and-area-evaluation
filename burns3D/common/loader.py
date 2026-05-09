@@ -192,9 +192,8 @@ class Loader:
     def _check_view_files(self, filenames):
         """Helper to check if a list of filenames contains required sensor data."""
         filenames = [f.lower() for f in filenames]
-        has_mask = any("mask" in f or "depth_mask" in f for f in filenames)
         has_depth = any(f.endswith(".raw") or "depth_img" in f for f in filenames)
-        return has_mask and has_depth
+        return has_depth
 
     def _is_view_folder(self, path):
         """Heuristic to check if a folder contains required sensor data."""

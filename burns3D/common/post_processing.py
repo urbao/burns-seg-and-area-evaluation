@@ -221,7 +221,7 @@ def export_mesh_glb_fixed(mesh, output_path, apply_gamma_correction=True):
 
 def postprocess_mesh(
     mesh, 
-    smooth_iterations=10, 
+    smooth_iterations=5, 
     keep_largest_clusters_ratio=0.01, 
     fill_holes=True,
     decimation_fraction=None,
