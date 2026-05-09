@@ -9,7 +9,7 @@ clear;
 close all;
 
 %%% Set root path
-root_path = './data/multi_frames/wound_D/';
+root_path = './data/multi_frames/';
 %%% Set overwrite flag
 %%% true: Always ask user to draw mask, overriding existing ones
 %%% false: Only ask user if Depth_Mask.png DOES NOT exist
