@@ -14,7 +14,8 @@ def calculate_area_by_2D_projection(rgb_img, depth_img, fx, fy, cx, cy, mask, ma
         return 0.0
 
     # 1. Binarize the mask and find the external contour
-    _, thresh = cv2.threshold(mask, 127, 255, cv2.THRESH_BINARY)
+    mask_uint8 = (mask * 255).astype(np.uint8)
+    _, thresh = cv2.threshold(mask_uint8, 127, 255, cv2.THRESH_BINARY)
     contours, _ = cv2.findContours(thresh, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
 
     if not contours:
@@ -108,7 +109,7 @@ def calculate_area_by_2D_projection(rgb_img, depth_img, fx, fy, cx, cy, mask, ma
     # ---------------------------------------------------------
     # assign the mesh with the actual color from the rgb_img
     # ---------------------------------------------------------
-    if rgb_img is  None:
+    if rgb_img is not None:
         vertex_colors = []
         img_h, img_w = rgb_img.shape[:2]
         for vertex in final_vertices_3d: 
