@@ -1,7 +1,7 @@
 import numpy as np
 from sklearn.linear_model import RANSACRegressor
 
-def compute_ransac_scale_factor(pred_depths, known_depths, masks, confs, min_conf_thre):
+def compute_ransac_scale_factor(pred_depths, known_depths, masks, confs, min_conf_thre, scaling_mode="whole_scene"):
     """
     Compute scale factor using RANSAC for robustness against outliers in depth maps.
     
@@ -11,17 +11,41 @@ def compute_ransac_scale_factor(pred_depths, known_depths, masks, confs, min_con
         masks: list of valid masks (H, W)
         confs: confidence maps of predicted maps (H, W)
         min_conf_thre: minimum threshold value for the confidence map
+        scaling_mode: "whole_scene" (global RANSAC) or "per_view" (RANSAC per view)
         
     Returns:
-        scale_factor: float
+        scale_factor: float or list of floats
     """
+    def fit_ransac_scale(X, y):
+        if len(y) < 50: return None
+        ransac = RANSACRegressor(residual_threshold=np.median(y)*0.05) # 5% tolerance
+        ransac.fit(X, y)
+        inlier_mask = ransac.inlier_mask_
+        if inlier_mask.sum() < 10: return np.median(y / X.flatten())
+        return np.median(y[inlier_mask] / X[inlier_mask].flatten())
+
+    if scaling_mode == "per_view":
+        per_view_ratios = []
+        for pred_d, known_d, mask, conf in zip(pred_depths, known_depths, masks, confs):
+            valid = (mask > 0) & (pred_d > 0) & (known_d > 0) & (conf > min_conf_thre)
+            if valid.sum() > 50:
+                X = pred_d[valid].reshape(-1, 1)
+                y = known_d[valid]
+                per_view_ratios.append(fit_ransac_scale(X, y))
+            else:
+                per_view_ratios.append(None)
+        
+        valid_ratios = [r for r in per_view_ratios if r is not None]
+        global_median = np.median(valid_ratios) if valid_ratios else 1.0
+        final_ratios = [r if r is not None else global_median for r in per_view_ratios]
+        print(f"  [RANSAC Scaling] Per-view scale factors: {[f'{r:.4f}' for r in final_ratios]}")
+        return final_ratios
+
+    # Global mode
     all_pred = []
     all_known = []
-    
     for pred_d, known_d, mask, conf in zip(pred_depths, known_depths, masks, confs):
-        # Condition: mask > 0 & depths > 0 & high confidence
         valid = (mask > 0) & (pred_d > 0) & (known_d > 0) & (conf > min_conf_thre)
-
         if valid.sum() > 50:
             all_pred.append(pred_d[valid])
             all_known.append(known_d[valid])
@@ -30,14 +54,8 @@ def compute_ransac_scale_factor(pred_depths, known_depths, masks, confs, min_con
         X = np.concatenate(all_pred).reshape(-1, 1)
         y = np.concatenate(all_known)
         
-        # Fit RANSAC (forcing intercept to 0 as it's a scale factor)
-        # We can't easily force intercept to 0 with RANSACRegressor directly 
-        # but we can use a simple RANSAC on the ratios or fit X*s = y.
-        # Alternatively, use median of RANSAC-filtered ratios.
-        
-        ransac = RANSACRegressor(residual_threshold=np.median(y)*0.05) # 5% tolerance
+        ransac = RANSACRegressor(residual_threshold=np.median(y)*0.05)
         ransac.fit(X, y)
-        
         inlier_mask = ransac.inlier_mask_
         scale_factor = np.median(y[inlier_mask] / X[inlier_mask].flatten())
         

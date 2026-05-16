@@ -38,7 +38,7 @@ def run_multi_view_pipeline(args):
         run_name += "_c2f" if getattr(args, 'use_c2f', False) else "_noc2f"
     
     if getattr(args, 'metric_scale', False):
-        run_name += f"_{args.metric_method}"
+        run_name += f"_{args.metric_method}_{args.scaling_mode}"
     else:
         run_name += "_unscaled"
         
@@ -141,28 +141,51 @@ def run_multi_view_pipeline(args):
     # 4. Scale Recovery
     if args.metric_scale and known_depths:
         method = getattr(args, 'metric_method', 'median')
-        print(f"\n>> Recovering metric scale using method: {method}")
+        scaling_mode = getattr(args, 'scaling_mode', 'whole_scene')
+        print(f"\n>> Recovering metric scale using method: {method} ({scaling_mode})")
         
         try:
             recovery_func = metric_recovery.get_recovery_method(method)
-            metric_scale_factor = recovery_func(pred_depths_raw, known_depths, valid_masks, confs, args.min_conf_thr)
+            # Pass scaling_mode to the recovery function
+            metric_scale_factor = recovery_func(pred_depths_raw, known_depths, valid_masks, confs, args.min_conf_thr, scaling_mode=scaling_mode)
             
             # Apply scale factor to extracted data
-            if metric_scale_factor != 1.0:
-                print(f"   Applying scale factor: {metric_scale_factor:.4f}")
-                pts3d = [p * metric_scale_factor for p in pts3d]
-                pred_depths = [p * metric_scale_factor for p in pred_depths_raw]
-                cams2world[:, :3, 3] *= metric_scale_factor
-                # Export Visualizations & Point Cloud
-                # Export scaled point cloud
-                utils.save_pointcloud_ply(output_dir, pts3d, rgbimg, msk, filename='scaled_scene.ply')
-                # Export scaled reconstructed scene with cameras
-                utils.export_reconstructed_scene(output_dir, rgbimg, pts3d, msk, focals, cams2world, 'scaled_scene.glb', cam_size=0.05)
+            if scaling_mode == "per_view":
+                print(f"   Applying per-view scale factors...")
+                # metric_scale_factor is a list here
+                pts3d = [p * s for p, s in zip(pts3d, metric_scale_factor)]
+                pred_depths = [p * s for p, s in zip(pred_depths_raw, metric_scale_factor)]
+                for i in range(len(cams2world)):
+                    cams2world[i, :3, 3] *= metric_scale_factor[i]
+                
+                # For reporting/logging, use the median of the per-view factors
+                metric_scale_factor_report = float(np.median(metric_scale_factor))
             else:
-                pred_depths = pred_depths_raw
+                # whole_scene mode: metric_scale_factor is a float
+                if metric_scale_factor != 1.0:
+                    print(f"   Applying global scale factor: {metric_scale_factor:.4f}")
+                    pts3d = [p * metric_scale_factor for p in pts3d]
+                    pred_depths = [p * metric_scale_factor for p in pred_depths_raw]
+                    cams2world[:, :3, 3] *= metric_scale_factor
+                else:
+                    pred_depths = pred_depths_raw
+                metric_scale_factor_report = metric_scale_factor
+
+            # Export Visualizations & Point Cloud
+            # Export scaled point cloud
+            utils.save_pointcloud_ply(output_dir, pts3d, rgbimg, msk, filename='scaled_scene.ply')
+            # Export scaled reconstructed scene with cameras
+            utils.export_reconstructed_scene(output_dir, rgbimg, pts3d, msk, focals, cams2world, 'scaled_scene.glb', cam_size=0.05)
+            
+            # Update the reported scale factor for the CSV
+            metric_scale_factor = metric_scale_factor_report
+
         except Exception as e:
             print(f"   Error during metric scale recovery: {e}")
+            import traceback
+            traceback.print_exc()
             print("   Proceeding with unscaled reconstruction.")
+            pred_depths = pred_depths_raw
 
     # 5. Mesh Reconstruction (TSDF Fusion)
     if args.tsdf:
@@ -226,7 +249,15 @@ def run_multi_view_pipeline(args):
     # Save visualizations
     if known_depths:
         # utils.save_combined_depth_comparison(known_depths, pred_depths, output_dir)
-        utils.save_conf_map(rgbimg, pred_depths_raw, confs, known_depths, pred_depths, output_dir)
-
+        rel_error_pcts = utils.save_conf_map(rgbimg, pred_depths_raw, confs, known_depths, pred_depths, output_dir)
+        for i in range(len(rel_error_pcts)):
+            # Convert mask to boolean to filter valid pixels
+            is_valid = valid_masks[i] > 0
+            if np.any(is_valid):
+                # Only average over the valid pixels
+                masked_rel_error = np.mean(rel_error_pcts[i][is_valid])
+            else:
+                masked_rel_error = 0.0
+            print(f"Average Relative Error in View {i} (%): {masked_rel_error:.2f}%")
     
     print(f"\n>> Multi-view reconstruction completed. Results in {output_dir}")

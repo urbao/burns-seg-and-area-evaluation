@@ -181,6 +181,7 @@ def save_conf_map(rgb_imgs, pred_depths_raw, confs, known_depths, pred_depths, o
             cbar.set_label(label, fontsize=10)
         cbar.ax.tick_params(labelsize=10)
 
+    rel_error_pcts = []
     for i in range(n_views):
         # 1. RGB Image
         axes[i, 0].imshow(rgb_imgs[i])
@@ -189,8 +190,8 @@ def save_conf_map(rgb_imgs, pred_depths_raw, confs, known_depths, pred_depths, o
 
         # 2. Predicted Depth Raw
         p_depth_raw = pred_depths_raw[i].squeeze()
-        v_min = np.nanpercentile(p_depth_raw, 2)
-        v_max = np.nanpercentile(p_depth_raw, 98)
+        v_min = np.nanpercentile(p_depth_raw, 5)
+        v_max = np.nanpercentile(p_depth_raw, 95)
         im1 = axes[i, 1].imshow(p_depth_raw, cmap="magma_r", vmin=v_min, vmax=v_max)
         if i == 0: axes[i, 1].set_title("Raw Predicted Depth (a.u.)", fontsize=12)
         add_colorbar(im1, axes[i, 1])
@@ -233,13 +234,13 @@ def save_conf_map(rgb_imgs, pred_depths_raw, confs, known_depths, pred_depths, o
             rel_error_pct = rel_error * 100 # Convert to percentage
             
             valid_mask = ~np.isnan(rel_error_pct)
-            mape = np.mean(rel_error_pct[valid_mask]) if np.any(valid_mask) else 0.0
             
             # Treat NaN (no RealSense data) as 0% error for visualization
             rel_error_pct[~valid_mask] = 0.0
+            rel_error_pcts.append(rel_error_pct)
 
-            # Use 'hot' colormap: Black is 0%, Yellow/White is 10%+
-            error_limit_pct = 10.0 
+            # Use 'hot' colormap: Black is 0%, Yellow/White is 8%+
+            error_limit_pct = 8.0 
             my_rel_cmap = copy.copy(plt.get_cmap("hot"))
             
             im5 = axes[i, 5].imshow(rel_error_pct, cmap=my_rel_cmap, vmin=0, vmax=error_limit_pct)
@@ -255,6 +256,7 @@ def save_conf_map(rgb_imgs, pred_depths_raw, confs, known_depths, pred_depths, o
     plt.savefig(viz_file, dpi=150, bbox_inches="tight")
     plt.close()
     print(f"Saved visualization to {viz_file}")
+    return rel_error_pcts
 
 
 def export_reconstructed_scene(

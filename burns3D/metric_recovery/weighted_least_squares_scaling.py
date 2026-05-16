@@ -1,6 +1,6 @@
 import numpy as np
 
-def compute_weighted_least_squares_scale_factor(pred_depths, known_depths, masks, confs, min_conf_thre):
+def compute_weighted_least_squares_scale_factor(pred_depths, known_depths, masks, confs, min_conf_thre, scaling_mode="whole_scene"):
     """
     Compute scale factor using Weighted Least Squares (WLS).
     Weights are derived from the model's confidence scores.
@@ -14,23 +14,43 @@ def compute_weighted_least_squares_scale_factor(pred_depths, known_depths, masks
         masks: list of valid masks (H, W)
         confs: confidence maps of predicted maps (H, W)
         min_conf_thre: minimum threshold value for the confidence map
+        scaling_mode: "whole_scene" (global WLS) or "per_view" (WLS per view)
         
     Returns:
-        scale_factor: float
+        scale_factor: float or list of floats
     """
+    def fit_wls_scale(p, k, w):
+        den = np.sum(w * p * p)
+        if den > 0:
+            return np.sum(w * p * k) / den
+        return None
+
+    if scaling_mode == "per_view":
+        per_view_ratios = []
+        for pred_d, known_d, mask, conf in zip(pred_depths, known_depths, masks, confs):
+            valid = (mask > 0) & (pred_d > 0) & (known_d > 0) & (conf > min_conf_thre)
+            if valid.sum() > 50:
+                per_view_ratios.append(fit_wls_scale(pred_d[valid], known_d[valid], conf[valid]))
+            else:
+                per_view_ratios.append(None)
+        
+        valid_ratios = [r for r in per_view_ratios if r is not None]
+        global_median = np.median(valid_ratios) if valid_ratios else 1.0
+        final_ratios = [r if r is not None else global_median for r in per_view_ratios]
+        print(f"  [WLS Scaling] Per-view scale factors: {[f'{r:.4f}' for r in final_ratios]}")
+        return final_ratios
+
+    # Global mode
     numerator = 0.0
     denominator = 0.0
     total_points = 0
     
     for pred_d, known_d, mask, conf in zip(pred_depths, known_depths, masks, confs):
-        # Condition: mask > 0 & depths > 0 & high confidence
         valid = (mask > 0) & (pred_d > 0) & (known_d > 0) & (conf > min_conf_thre)
-
         if valid.sum() > 50:
             p = pred_d[valid]
             k = known_d[valid]
             w = conf[valid]
-            
             numerator += np.sum(w * p * k)
             denominator += np.sum(w * p * p)
             total_points += len(p)

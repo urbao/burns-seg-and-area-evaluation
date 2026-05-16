@@ -40,7 +40,8 @@ def setup_cli():
     multi_parser.add_argument("--tsdf_voxel", type=float, default=0.001, help="Voxel size in meters")
     multi_parser.add_argument("--tsdf_depth_max", type=float, default=3.0, help="Maximum depth for TSDF integration")
     multi_parser.add_argument("--metric_scale", action="store_true", default=True, help="Recover real-world scale using sensor data")
-    multi_parser.add_argument("--metric_method", type=str, default="median", choices=["median", "simple_median", "ransac", "weighted_least_squares"], help="Method for metric scale recovery")
+    multi_parser.add_argument("--metric_method", type=str, default="median", choices=["median", "no_mask_median", "simple_median", "ransac", "weighted_least_squares"], help="Method for metric scale recovery")
+    multi_parser.add_argument("--scaling_mode", type=str, default="whole_scene", choices=["whole_scene", "per_view"], help="Whether to apply a single scale factor to the whole scene or per-view")
     multi_parser.add_argument("--min_conf_thr", type=float, default=0.5, help="Minimum confidence threshold for scale recovery")
 
     # Multi-view Pre-processing flags
