@@ -160,9 +160,10 @@ def save_conf_map(rgb_imgs, pred_depths_raw, confs, known_depths, pred_depths, o
     """
     Save visualization of RGB, RealSense Depth, Predicted Depth, and Confidence maps.
     Only shows titles on the first row and minimizes spacing between rows.
+    Now includes a 6th column for the Difference (Error) Map.
     """
     n_views = len(rgb_imgs)
-    n_cols = 5
+    n_cols = 6  # Added a 6th column for Error Map
     
     fig, axes = plt.subplots(n_views, n_cols, figsize=(4.0 * n_cols, 2.0 * n_views), 
                              gridspec_kw={'hspace': 0.15, 'wspace': 0.1})
@@ -170,12 +171,12 @@ def save_conf_map(rgb_imgs, pred_depths_raw, confs, known_depths, pred_depths, o
     if n_views == 1:
         axes = axes.reshape(1, -1)
 
-    def add_colorbar(im, ax, label=""):
+    def add_colorbar(im, ax, label="", format='%.2f'):
         divider = make_axes_locatable(ax)
         cax = divider.append_axes("right", size="3%", pad=0.05)
         vmin, vmax = im.get_clim()
         ticks = np.linspace(vmin, vmax, 5) 
-        cbar = plt.colorbar(im, cax=cax, ticks=ticks, format='%.2f')
+        cbar = plt.colorbar(im, cax=cax, ticks=ticks, format=format)
         if label:
             cbar.set_label(label, fontsize=10)
         cbar.ax.tick_params(labelsize=10)
@@ -188,7 +189,9 @@ def save_conf_map(rgb_imgs, pred_depths_raw, confs, known_depths, pred_depths, o
 
         # 2. Predicted Depth Raw
         p_depth_raw = pred_depths_raw[i].squeeze()
-        im1 = axes[i, 1].imshow(p_depth_raw, cmap="magma_r")
+        v_min = np.nanpercentile(p_depth_raw, 2)
+        v_max = np.nanpercentile(p_depth_raw, 98)
+        im1 = axes[i, 1].imshow(p_depth_raw, cmap="magma_r", vmin=v_min, vmax=v_max)
         if i == 0: axes[i, 1].set_title("Raw Predicted Depth (a.u.)", fontsize=12)
         add_colorbar(im1, axes[i, 1])
         axes[i, 1].axis("off")
@@ -201,8 +204,10 @@ def save_conf_map(rgb_imgs, pred_depths_raw, confs, known_depths, pred_depths, o
         axes[i, 2].axis("off")
 
         # 4. RealSense Depth (Known)
+        k_depth_for_diff = None
         if known_depths is not None and len(known_depths) > i:
             k_depth = known_depths[i].squeeze().copy()
+            k_depth_for_diff = k_depth.copy()
             my_cmap = copy.copy(plt.get_cmap("magma_r"))
             my_cmap.set_bad(color='black')
             k_depth[k_depth <= 0] = np.nan
@@ -219,6 +224,31 @@ def save_conf_map(rgb_imgs, pred_depths_raw, confs, known_depths, pred_depths, o
         if i == 0: axes[i, 4].set_title("Scaled Predicted Depth (m)", fontsize=12)
         add_colorbar(im4, axes[i, 4])
         axes[i, 4].axis("off")
+
+        # 6. Relative Error Map (Percentage: abs(RS - Pred) / RS)
+        if k_depth_for_diff is not None:
+            k_depth_for_diff[k_depth_for_diff <= 0] = np.nan
+            # Calculate Absolute Relative Error: |RS - Pred| / RS
+            rel_error = np.abs(k_depth_for_diff - p_depth) / k_depth_for_diff
+            rel_error_pct = rel_error * 100 # Convert to percentage
+            
+            valid_mask = ~np.isnan(rel_error_pct)
+            mape = np.mean(rel_error_pct[valid_mask]) if np.any(valid_mask) else 0.0
+            
+            # Treat NaN (no RealSense data) as 0% error for visualization
+            rel_error_pct[~valid_mask] = 0.0
+
+            # Use 'hot' colormap: Black is 0%, Yellow/White is 10%+
+            error_limit_pct = 10.0 
+            my_rel_cmap = copy.copy(plt.get_cmap("hot"))
+            
+            im5 = axes[i, 5].imshow(rel_error_pct, cmap=my_rel_cmap, vmin=0, vmax=error_limit_pct)
+            if i == 0: 
+                axes[i, 5].set_title(f"Absolute Relative Error (%)", fontsize=12)
+            add_colorbar(im5, axes[i, 5], format='%d')
+        else:
+            axes[i, 5].text(0.5, 0.5, "N/A", ha='center', va='center')
+        axes[i, 5].axis("off")
 
     plt.subplots_adjust(left=0.05, right=0.95, top=0.92, bottom=0.05)
     viz_file = os.path.join(output_dir, "viz_summary.png")
