@@ -113,6 +113,8 @@ def run_multi_view_pipeline(args):
     refined_tsdf_mesh = None
     refined_bpa_mesh = None
     metric_scale_factor = 1.0
+    csv_scale_factor = 1.0
+    csv_offset = 0.0
 
     # 3. Prepare Sensor Data (Needed for Scaling, TSDF masking, or Viz)
     if l.depths:
@@ -141,7 +143,7 @@ def run_multi_view_pipeline(args):
     # 4. Scale Recovery
     if args.metric_scale and known_depths:
         method = getattr(args, 'metric_method', 'median')
-        scaling_mode = getattr(args, 'scaling_mode', 'whole_scene')
+        scaling_mode = getattr(args, 'scaling_mode', 'global')
         print(f"\n>> Recovering metric scale using method: {method} ({scaling_mode})")
         
         try:
@@ -150,26 +152,92 @@ def run_multi_view_pipeline(args):
             metric_scale_factor = recovery_func(pred_depths_raw, known_depths, valid_masks, confs, args.min_conf_thr, scaling_mode=scaling_mode)
             
             # Apply scale factor to extracted data
-            if scaling_mode == "per_view":
-                print(f"   Applying per-view scale factors...")
-                # metric_scale_factor is a list here
-                pts3d = [p * s for p, s in zip(pts3d, metric_scale_factor)]
-                pred_depths = [p * s for p, s in zip(pred_depths_raw, metric_scale_factor)]
-                for i in range(len(cams2world)):
-                    cams2world[i, :3, 3] *= metric_scale_factor[i]
-                
-                # For reporting/logging, use the median of the per-view factors
-                metric_scale_factor_report = float(np.median(metric_scale_factor))
-            else:
-                # whole_scene mode: metric_scale_factor is a float
-                if metric_scale_factor != 1.0:
-                    print(f"   Applying global scale factor: {metric_scale_factor:.4f}")
-                    pts3d = [p * metric_scale_factor for p in pts3d]
-                    pred_depths = [p * metric_scale_factor for p in pred_depths_raw]
-                    cams2world[:, :3, 3] *= metric_scale_factor
+            if method == "linear_regression":
+                if scaling_mode == "per_view":
+                    alphas, betas = metric_scale_factor
+                    print(f"   Applying per-view linear regression scale factors and offsets...")
+                    new_pts3d = []
+                    new_pred_depths = []
+                    for i in range(len(pts3d)):
+                        alpha = alphas[i]
+                        beta = betas[i]
+                        p = pts3d[i]
+                        d_raw = pred_depths_raw[i]
+                        c_i = cams2world[i, :3, 3]
+                        
+                        ray = p - c_i
+                        ray_norm = np.linalg.norm(ray, axis=-1, keepdims=True)
+                        ray_dir = np.where(ray_norm > 1e-6, ray / ray_norm, 0.0)
+                        
+                        # Apply scale to position + offset along ray direction
+                        p_new = alpha * p + beta * ray_dir
+                        
+                        new_pts3d.append(p_new)
+                        
+                        # Apply to depth map
+                        d_new = np.clip(alpha * d_raw + beta, 0.0, None)
+                        new_pred_depths.append(d_new)
+                        
+                        # Scale only translation
+                        cams2world[i, :3, 3] *= alpha
+                    
+                    pts3d = new_pts3d
+                    pred_depths = new_pred_depths
+                    # For reporting/logging, use the median of the per-view scale factors
+                    metric_scale_factor_report = float(np.median(alphas))
+                    
+                    csv_scale_factor = [round(a, 6) for a in alphas]
+                    csv_offset = [round(b, 6) for b in betas]
                 else:
-                    pred_depths = pred_depths_raw
-                metric_scale_factor_report = metric_scale_factor
+                    alpha, beta = metric_scale_factor
+                    print(f"   Applying global linear regression scale factor: {alpha:.4f}, offset: {beta:.4f}")
+                    new_pts3d = []
+                    new_pred_depths = []
+                    for i in range(len(pts3d)):
+                        p = pts3d[i]
+                        d_raw = pred_depths_raw[i]
+                        c_i = cams2world[i, :3, 3]
+                        
+                        ray = p - c_i
+                        ray_norm = np.linalg.norm(ray, axis=-1, keepdims=True)
+                        ray_dir = np.where(ray_norm > 1e-6, ray / ray_norm, 0.0)
+                        
+                        p_new = alpha * p + beta * ray_dir
+                        new_pts3d.append(p_new)
+                        
+                        d_new = np.clip(alpha * d_raw + beta, 0.0, None)
+                        new_pred_depths.append(d_new)
+                    metric_scale_factor_report = float(alpha)
+                    
+                    csv_scale_factor = round(alpha, 6)
+                    csv_offset = round(beta, 6)
+            else:
+                if scaling_mode == "per_view":
+                    print(f"   Applying per-view scale factors...")
+                    # metric_scale_factor is a list here
+                    pts3d = [p * s for p, s in zip(pts3d, metric_scale_factor)]
+                    pred_depths = [p * s for p, s in zip(pred_depths_raw, metric_scale_factor)]
+                    for i in range(len(cams2world)):
+                        cams2world[i, :3, 3] *= metric_scale_factor[i]
+                    
+                    # For reporting/logging, use the median of the per-view factors
+                    metric_scale_factor_report = float(np.median(metric_scale_factor))
+                    
+                    csv_scale_factor = [round(s, 6) for s in metric_scale_factor]
+                    csv_offset = [0.0] * len(metric_scale_factor)
+                else:
+                    # global mode: metric_scale_factor is a float
+                    if metric_scale_factor != 1.0:
+                        print(f"   Applying global scale factor: {metric_scale_factor:.4f}")
+                        pts3d = [p * metric_scale_factor for p in pts3d]
+                        pred_depths = [p * metric_scale_factor for p in pred_depths_raw]
+                        cams2world[:, :3, 3] *= metric_scale_factor
+                    else:
+                        pred_depths = pred_depths_raw
+                    metric_scale_factor_report = float(metric_scale_factor)
+                    
+                    csv_scale_factor = round(metric_scale_factor, 6)
+                    csv_offset = 0.0
 
             # Export Visualizations & Point Cloud
             # Export scaled point cloud
@@ -242,14 +310,19 @@ def run_multi_view_pipeline(args):
         print("=" * 40)
 
         # Export Summary CSV
-        header = ["model", "metric_method", "scale_factor", "TSDF_area", "BPA_area"]
-        row = [args.model, getattr(args, 'metric_method', 'none'), round(metric_scale_factor, 6), round(area_tsdf, 3), round(area_bpa, 3)]
+        header = ["model", "metric_method", "scale_factor", "offset", "TSDF_area", "BPA_area"]
+        
+        # Format lists to string for CSV cell compatibility
+        scale_val = str(csv_scale_factor) if isinstance(csv_scale_factor, list) else csv_scale_factor
+        offset_val = str(csv_offset) if isinstance(csv_offset, list) else csv_offset
+        
+        row = [args.model, getattr(args, 'metric_method', 'none'), scale_val, offset_val, round(area_tsdf, 3), round(area_bpa, 3)]
         utils.export_csv(os.path.join(output_dir, "results.csv"), [header, row])
 
     # Save visualizations
     if known_depths:
         # utils.save_combined_depth_comparison(known_depths, pred_depths, output_dir)
-        rel_error_pcts = utils.save_conf_map(rgbimg, pred_depths_raw, confs, known_depths, pred_depths, output_dir)
+        rel_error_pcts = utils.save_conf_map(rgbimg, pred_depths_raw, confs, known_depths, pred_depths, output_dir, rgb_paths=rgb_paths)
         for i in range(len(rel_error_pcts)):
             # Convert mask to boolean to filter valid pixels
             is_valid = valid_masks[i] > 0

@@ -156,11 +156,13 @@ def save_pointcloud_ply(outdir, pts3d, colors, mask, filename="scene.ply"):
     print(f"Exported PLY to {outfile}")
     return outfile
 
-def save_conf_map(rgb_imgs, pred_depths_raw, confs, known_depths, pred_depths, output_dir):
+def save_conf_map(rgb_imgs, pred_depths_raw, confs, known_depths, pred_depths, output_dir, rgb_paths=None):
     """
     Save visualization of RGB, RealSense Depth, Predicted Depth, and Confidence maps.
     Only shows titles on the first row and minimizes spacing between rows.
     Now includes a 6th column for the Difference (Error) Map.
+    Also saves raw_predicted_depth, confidence, scaled_predicted_depth, and absolute relative error
+    as separate images in each view's folder if rgb_paths is provided.
     """
     n_views = len(rgb_imgs)
     n_cols = 6  # Added a 6th column for Error Map
@@ -183,6 +185,10 @@ def save_conf_map(rgb_imgs, pred_depths_raw, confs, known_depths, pred_depths, o
 
     rel_error_pcts = []
     for i in range(n_views):
+        view_dir = None
+        if rgb_paths is not None and len(rgb_paths) > i:
+            view_dir = os.path.dirname(rgb_paths[i])
+
         # 1. RGB Image
         axes[i, 0].imshow(rgb_imgs[i])
         if i == 0: axes[i, 0].set_title("RGB") 
@@ -197,12 +203,18 @@ def save_conf_map(rgb_imgs, pred_depths_raw, confs, known_depths, pred_depths, o
         add_colorbar(im1, axes[i, 1])
         axes[i, 1].axis("off")
 
+        if view_dir is not None:
+            plt.imsave(os.path.join(view_dir, "raw_predicted_depth.png"), p_depth_raw, cmap="magma_r", vmin=v_min, vmax=v_max)
+
         # 3. Confidence Score Map
         conf = confs[i].squeeze()
         im2 = axes[i, 2].imshow(conf, cmap="jet", vmin=0, vmax=1)
         if i == 0: axes[i, 2].set_title("Confidence", fontsize=12)
         add_colorbar(im2, axes[i, 2])
         axes[i, 2].axis("off")
+
+        if view_dir is not None:
+            plt.imsave(os.path.join(view_dir, "confidence.png"), conf, cmap="jet", vmin=0, vmax=1)
 
         # 4. RealSense Depth (Known)
         k_depth_for_diff = None
@@ -226,6 +238,9 @@ def save_conf_map(rgb_imgs, pred_depths_raw, confs, known_depths, pred_depths, o
         add_colorbar(im4, axes[i, 4])
         axes[i, 4].axis("off")
 
+        if view_dir is not None:
+            plt.imsave(os.path.join(view_dir, "scaled_predicted_depth.png"), p_depth, cmap="magma_r", vmin=0.07, vmax=0.50)
+
         # 6. Relative Error Map (Percentage: abs(RS - Pred) / RS)
         if k_depth_for_diff is not None:
             k_depth_for_diff[k_depth_for_diff <= 0] = np.nan
@@ -247,6 +262,9 @@ def save_conf_map(rgb_imgs, pred_depths_raw, confs, known_depths, pred_depths, o
             if i == 0: 
                 axes[i, 5].set_title(f"Absolute Relative Error (%)", fontsize=12)
             add_colorbar(im5, axes[i, 5], format='%d')
+
+            if view_dir is not None:
+                plt.imsave(os.path.join(view_dir, "absolute_relative_error.png"), rel_error_pct, cmap=my_rel_cmap, vmin=0, vmax=error_limit_pct)
         else:
             axes[i, 5].text(0.5, 0.5, "N/A", ha='center', va='center')
         axes[i, 5].axis("off")
