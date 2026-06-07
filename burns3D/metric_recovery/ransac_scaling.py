@@ -1,7 +1,7 @@
 import numpy as np
 from sklearn.linear_model import RANSACRegressor
 
-def compute_ransac_scale_factor(pred_depths, known_depths, masks, confs, min_conf_thre, scaling_mode="whole_scene"):
+def compute_ransac_scale_factor(pred_depths, known_depths, masks, confs, min_conf_thre, scaling_mode="global"):
     """
     Compute scale factor using RANSAC for robustness against outliers in depth maps.
     
@@ -11,7 +11,7 @@ def compute_ransac_scale_factor(pred_depths, known_depths, masks, confs, min_con
         masks: list of valid masks (H, W)
         confs: confidence maps of predicted maps (H, W)
         min_conf_thre: minimum threshold value for the confidence map
-        scaling_mode: "whole_scene" (global RANSAC) or "per_view" (RANSAC per view)
+        scaling_mode: "global" (global RANSAC) or "per_view" (RANSAC per view)
         
     Returns:
         scale_factor: float or list of floats
@@ -41,7 +41,7 @@ def compute_ransac_scale_factor(pred_depths, known_depths, masks, confs, min_con
         print(f"  [RANSAC Scaling] Per-view scale factors: {[f'{r:.4f}' for r in final_ratios]}")
         return final_ratios
 
-    # Global mode
+    # Global mode: Pool all valid pixels from all views
     all_pred = []
     all_known = []
     for pred_d, known_d, mask, conf in zip(pred_depths, known_depths, masks, confs):
@@ -60,8 +60,8 @@ def compute_ransac_scale_factor(pred_depths, known_depths, masks, confs, min_con
         scale_factor = np.median(y[inlier_mask] / X[inlier_mask].flatten())
         
         print(f"  [RANSAC Scaling] Inliers: {inlier_mask.sum()}/{len(y)} ({100*inlier_mask.mean():.1f}%)")
-        print(f"  [RANSAC Scaling] Final Scale Factor: {scale_factor:.4f}")
-        return scale_factor
+        print(f"  [RANSAC Scaling] Final Global Scale Factor: {scale_factor:.4f}")
+        return float(scale_factor)
     else:
         print(f"  [RANSAC Scaling] Warning: No valid pixels found, using 1.0")
         return 1.0

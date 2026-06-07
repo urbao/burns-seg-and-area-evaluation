@@ -1,6 +1,6 @@
 import numpy as np
 
-def compute_weighted_least_squares_scale_factor(pred_depths, known_depths, masks, confs, min_conf_thre, scaling_mode="whole_scene"):
+def compute_weighted_least_squares_scale_factor(pred_depths, known_depths, masks, confs, min_conf_thre, scaling_mode="global"):
     """
     Compute scale factor using Weighted Least Squares (WLS).
     Weights are derived from the model's confidence scores.
@@ -14,7 +14,7 @@ def compute_weighted_least_squares_scale_factor(pred_depths, known_depths, masks
         masks: list of valid masks (H, W)
         confs: confidence maps of predicted maps (H, W)
         min_conf_thre: minimum threshold value for the confidence map
-        scaling_mode: "whole_scene" (global WLS) or "per_view" (WLS per view)
+        scaling_mode: "global" (global WLS) or "per_view" (WLS per view)
         
     Returns:
         scale_factor: float or list of floats
@@ -58,7 +58,7 @@ def compute_weighted_least_squares_scale_factor(pred_depths, known_depths, masks
     if denominator > 0:
         scale_factor = numerator / denominator
         print(f"  [WLS Scaling] Processed {total_points} points.")
-        print(f"  [WLS Scaling] Final Scale Factor: {scale_factor:.4f}")
+        print(f"  [WLS Scaling] Final Global Scale Factor: {scale_factor:.4f}")
         return float(scale_factor)
     else:
         print(f"  [WLS Scaling] Warning: No valid pixels found, using 1.0")
