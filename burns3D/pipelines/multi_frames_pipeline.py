@@ -19,34 +19,33 @@ from dust3r.utils.image import load_images
 from dust3r.utils.device import to_numpy
 from dust3r.cloud_opt import GlobalAlignerMode
 
+
 def run_multi_view_pipeline(args):
     """
     Executes the multi-view reconstruction pipeline (DUSt3R/MASt3R/Pow3R).
-    
+
     Args:
         args: Parsed command line arguments.
     """
+    import time
+
+    start_time = time.time()
     print(f"\n>> Starting Multi-View Pipeline on: {args.input_dir}")
     print(f"   Model: {args.model}, Resolution: {args.resolution}")
 
     # 0. Generate Unique Output Directory
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    
+
     # Construct run name based on impactful arguments
     run_name = f"{timestamp}_{args.model}"
-    if args.model == "pow3r":
-        run_name += "_c2f" if getattr(args, 'use_c2f', False) else "_noc2f"
-    
-    if getattr(args, 'metric_scale', False):
+    if args.model == "pow3r" and not getattr(args, "use_c2f", False):
+        run_name += "_noc2f"
+
+    if getattr(args, "metric_scale", False):
         run_name += f"_{args.metric_method}_{args.scaling_mode}"
     else:
         run_name += "_unscaled"
-        
-    run_name += f"_thr{args.min_conf_thr}"
-    
-    if getattr(args, 'tsdf', False):
-        run_name += f"_vox{args.tsdf_voxel}"
-        
+
     output_dir = os.path.join(args.input_dir, "results", run_name)
     os.makedirs(output_dir, exist_ok=True)
     print(f"   Output Directory: {output_dir}")
@@ -54,7 +53,7 @@ def run_multi_view_pipeline(args):
     # 1. Initialize Loader
     l = loader.Loader()
     _, _, _, rgb_paths = l.load_captured_data(args.input_dir)
-    
+
     if not rgb_paths:
         print("Error: No images found!")
         return
@@ -66,12 +65,18 @@ def run_multi_view_pipeline(args):
         imgs = load_images(rgb_paths, size=args.resolution)
         imgs = l.load_auxiliary_data(imgs)
         # Passing use_c2f flag from CLI args
-        use_c2f = getattr(args, 'use_c2f', False)
-        scene = pow3r_wrapper.run_pow3r_inference_with_data(imgs, device=args.device, use_c2f=use_c2f, min_conf_thr=1.0)
+        use_c2f = getattr(args, "use_c2f", False)
+        scene = pow3r_wrapper.run_pow3r_inference_with_data(
+            imgs, device=args.device, use_c2f=use_c2f, min_conf_thr=1.0
+        )
     elif args.model == "dust3r":
-        scene = dust3r_wrapper.run_dust3r_inference(rgb_paths, device=args.device, resolution=args.resolution, min_conf_thr=1.0)
+        scene = dust3r_wrapper.run_dust3r_inference(
+            rgb_paths, device=args.device, resolution=args.resolution, min_conf_thr=1.0
+        )
     elif args.model == "mast3r":
-        scene = mast3r_wrapper.run_mast3r_inference(rgb_paths, device=args.device, resolution=args.resolution, min_conf_thr=1.0)
+        scene = mast3r_wrapper.run_mast3r_inference(
+            rgb_paths, device=args.device, resolution=args.resolution, min_conf_thr=1.0
+        )
 
     if scene is None:
         print("Error: Model inference failed.")
@@ -82,11 +87,11 @@ def run_multi_view_pipeline(args):
     pts3d = to_numpy(scene.get_pts3d())
     msk = to_numpy(scene.get_masks())
     pred_depths_raw = to_numpy(scene.get_depthmaps())
-    
+
     # Get focal lengths and poses for export
     focals = scene.get_focals().cpu().detach().numpy()
     cams2world = scene.get_im_poses().cpu().detach().numpy()
-    
+
     # Extract and normalize confidence maps to [0, 1]
     raw_confs = to_numpy([c for c in scene.im_conf])
     confs = []
@@ -95,17 +100,26 @@ def run_multi_view_pipeline(args):
         norm_c = (c - c_min) / (c_max - c_min) if c_max > c_min else np.ones_like(c)
         confs.append(norm_c)
     confs = np.array(confs)
-    
+
     # Export Visualizations & Point Cloud
     # Export raw point cloud
     utils.save_pointcloud_ply(output_dir, pts3d, rgbimg, msk, filename="raw_scene.ply")
-    
+
     # Export raw reconstructed scene with cameras
-    utils.export_reconstructed_scene(output_dir, rgbimg, pts3d, msk, focals, cams2world, 'raw_scene.glb', cam_size=0.05)
-    
+    utils.export_reconstructed_scene(
+        output_dir,
+        rgbimg,
+        pts3d,
+        msk,
+        focals,
+        cams2world,
+        "raw_scene.glb",
+        cam_size=0.05,
+    )
+
     # Get model output dimensions (Always needed for sensor data resizing and TSDF)
     target_h, target_w = pred_depths_raw[0].shape
-    
+
     # Initialize variables for optional steps
     known_depths = []
     pred_depths = []
@@ -122,11 +136,11 @@ def run_multi_view_pipeline(args):
         K = l.get_intrinsics()
         for d, m in zip(l.depths, l.masks):
             # Pre-processing (Filters)
-            if getattr(args, 'bilateral', False):
+            if getattr(args, "bilateral", False):
                 d = pre_processing.bilateral_filter_2d(d)
-            if getattr(args, 'statistical', False) and K is not None:
+            if getattr(args, "statistical", False) and K is not None:
                 d = pre_processing.statistical_outliers_filter(
-                    depth_map=d, fx=K[0,0], fy=K[1,1], cx=K[0,2], cy=K[1,2]
+                    depth_map=d, fx=K[0, 0], fy=K[1, 1], cx=K[0, 2], cy=K[1, 2]
                 )
 
             # Resize to match model output resolution
@@ -134,132 +148,133 @@ def run_multi_view_pipeline(args):
                 d = cv2.resize(d, (target_w, target_h), interpolation=cv2.INTER_NEAREST)
             if m is not None and m.shape != (target_h, target_w):
                 # Ensure bool -> uint8 -> resize -> bool
-                m_u8 = cv2.resize(m.astype(np.uint8), (target_w, target_h), interpolation=cv2.INTER_NEAREST)
+                m_u8 = cv2.resize(
+                    m.astype(np.uint8),
+                    (target_w, target_h),
+                    interpolation=cv2.INTER_NEAREST,
+                )
                 m = m_u8 > 0
-            
+
             known_depths.append(d)
             valid_masks.append(m if m is not None else np.ones_like(d, dtype=bool))
 
     # 4. Scale Recovery
     if args.metric_scale and known_depths:
-        method = getattr(args, 'metric_method', 'median')
-        scaling_mode = getattr(args, 'scaling_mode', 'global')
+        method = getattr(args, "metric_method", "median")
+        scaling_mode = getattr(args, "scaling_mode", "global")
         print(f"\n>> Recovering metric scale using method: {method} ({scaling_mode})")
-        
+
         try:
             recovery_func = metric_recovery.get_recovery_method(method)
             # Pass scaling_mode to the recovery function
-            metric_scale_factor = recovery_func(pred_depths_raw, known_depths, valid_masks, confs, args.min_conf_thr, scaling_mode=scaling_mode)
-            
+            metric_scale_factor = recovery_func(
+                pred_depths_raw,
+                known_depths,
+                valid_masks,
+                confs,
+                args.min_conf_thr,
+                scaling_mode=scaling_mode,
+            )
+
             # Apply scale factor to extracted data
-            if method == "linear_regression":
-                if scaling_mode == "per_view":
-                    alphas, betas = metric_scale_factor
-                    print(f"   Applying per-view linear regression scale factors and offsets...")
-                    new_pts3d = []
-                    new_pred_depths = []
-                    for i in range(len(pts3d)):
-                        alpha = alphas[i]
-                        beta = betas[i]
-                        p = pts3d[i]
-                        d_raw = pred_depths_raw[i]
-                        c_i = cams2world[i, :3, 3]
-                        
-                        ray = p - c_i
-                        ray_norm = np.linalg.norm(ray, axis=-1, keepdims=True)
-                        ray_dir = np.where(ray_norm > 1e-6, ray / ray_norm, 0.0)
-                        
-                        # Apply scale to position + offset along ray direction
-                        p_new = alpha * p + beta * ray_dir
-                        
-                        new_pts3d.append(p_new)
-                        
-                        # Apply to depth map
-                        d_new = np.clip(alpha * d_raw + beta, 0.0, None)
-                        new_pred_depths.append(d_new)
-                        
-                        # Scale only translation
-                        cams2world[i, :3, 3] *= alpha
-                    
-                    pts3d = new_pts3d
-                    pred_depths = new_pred_depths
-                    # For reporting/logging, use the median of the per-view scale factors
-                    metric_scale_factor_report = float(np.median(alphas))
-                    
-                    csv_scale_factor = [round(a, 6) for a in alphas]
-                    csv_offset = [round(b, 6) for b in betas]
-                else:
-                    alpha, beta = metric_scale_factor
-                    print(f"   Applying global linear regression scale factor: {alpha:.4f}, offset: {beta:.4f}")
-                    new_pts3d = []
-                    new_pred_depths = []
-                    for i in range(len(pts3d)):
-                        p = pts3d[i]
-                        d_raw = pred_depths_raw[i]
-                        c_i = cams2world[i, :3, 3]
-                        
-                        ray = p - c_i
-                        ray_norm = np.linalg.norm(ray, axis=-1, keepdims=True)
-                        ray_dir = np.where(ray_norm > 1e-6, ray / ray_norm, 0.0)
-                        
-                        p_new = alpha * p + beta * ray_dir
-                        new_pts3d.append(p_new)
-                        
-                        d_new = np.clip(alpha * d_raw + beta, 0.0, None)
-                        new_pred_depths.append(d_new)
-                    metric_scale_factor_report = float(alpha)
-                    
-                    csv_scale_factor = round(alpha, 6)
-                    csv_offset = round(beta, 6)
+            if scaling_mode == "per_view":
+                print(f"   Applying per-view scale factors...")
+                # metric_scale_factor is a list here
+                pts3d = [p * s for p, s in zip(pts3d, metric_scale_factor)]
+                pred_depths = [
+                    p * s for p, s in zip(pred_depths_raw, metric_scale_factor)
+                ]
+                for i in range(len(cams2world)):
+                    cams2world[i, :3, 3] *= metric_scale_factor[i]
+
+                # For reporting/logging, use the median of the per-view factors
+                metric_scale_factor_report = float(np.median(metric_scale_factor))
+
+                csv_scale_factor = [round(s, 6) for s in metric_scale_factor]
+                csv_offset = [0.0] * len(metric_scale_factor)
             else:
-                if scaling_mode == "per_view":
-                    print(f"   Applying per-view scale factors...")
-                    # metric_scale_factor is a list here
-                    pts3d = [p * s for p, s in zip(pts3d, metric_scale_factor)]
-                    pred_depths = [p * s for p, s in zip(pred_depths_raw, metric_scale_factor)]
-                    for i in range(len(cams2world)):
-                        cams2world[i, :3, 3] *= metric_scale_factor[i]
-                    
-                    # For reporting/logging, use the median of the per-view factors
-                    metric_scale_factor_report = float(np.median(metric_scale_factor))
-                    
-                    csv_scale_factor = [round(s, 6) for s in metric_scale_factor]
-                    csv_offset = [0.0] * len(metric_scale_factor)
+                # global mode: metric_scale_factor is a float
+                if metric_scale_factor != 1.0:
+                    print(
+                        f"   Applying global scale factor: {metric_scale_factor:.4f}"
+                    )
+                    pts3d = [p * metric_scale_factor for p in pts3d]
+                    pred_depths = [p * metric_scale_factor for p in pred_depths_raw]
+                    cams2world[:, :3, 3] *= metric_scale_factor
                 else:
-                    # global mode: metric_scale_factor is a float
-                    if metric_scale_factor != 1.0:
-                        print(f"   Applying global scale factor: {metric_scale_factor:.4f}")
-                        pts3d = [p * metric_scale_factor for p in pts3d]
-                        pred_depths = [p * metric_scale_factor for p in pred_depths_raw]
-                        cams2world[:, :3, 3] *= metric_scale_factor
-                    else:
-                        pred_depths = pred_depths_raw
-                    metric_scale_factor_report = float(metric_scale_factor)
-                    
-                    csv_scale_factor = round(metric_scale_factor, 6)
-                    csv_offset = 0.0
+                    pred_depths = pred_depths_raw
+                metric_scale_factor_report = float(metric_scale_factor)
+
+                csv_scale_factor = round(metric_scale_factor, 6)
+                csv_offset = 0.0
 
             # Export Visualizations & Point Cloud
             # Export scaled point cloud
-            utils.save_pointcloud_ply(output_dir, pts3d, rgbimg, msk, filename='scaled_scene.ply')
+            utils.save_pointcloud_ply(
+                output_dir, pts3d, rgbimg, msk, filename="scaled_scene.ply"
+            )
             # Export scaled reconstructed scene with cameras
-            utils.export_reconstructed_scene(output_dir, rgbimg, pts3d, msk, focals, cams2world, 'scaled_scene.glb', cam_size=0.05)
-            
+            utils.export_reconstructed_scene(
+                output_dir,
+                rgbimg,
+                pts3d,
+                msk,
+                focals,
+                cams2world,
+                "scaled_scene.glb",
+                cam_size=0.05,
+            )
+
             # Update the reported scale factor for the CSV
             metric_scale_factor = metric_scale_factor_report
 
         except Exception as e:
             print(f"   Error during metric scale recovery: {e}")
             import traceback
+
             traceback.print_exc()
             print("   Proceeding with unscaled reconstruction.")
             pred_depths = pred_depths_raw
+
+    # Calculate evaluation metrics if we have ground-truth sensor depth
+    mean_abs_rel = 0.0
+    mean_rmse = 0.0
+    mean_delta_1 = 0.0
+    mean_delta_2 = 0.0
+    mean_delta_3 = 0.0
+
+    if known_depths:
+        if not pred_depths:
+            pred_depths = pred_depths_raw
+
+        from common.evaluation import compute_depth_metrics
+        abs_rel_list = []
+        rmse_list = []
+        delta_1_list = []
+        delta_2_list = []
+        delta_3_list = []
+
+        for i in range(len(known_depths)):
+            metrics = compute_depth_metrics(pred_depths[i], known_depths[i], valid_masks[i])
+            abs_rel_list.append(metrics["abs_rel"])
+            rmse_list.append(metrics["rmse"])
+            delta_1_list.append(metrics["delta_1"])
+            delta_2_list.append(metrics["delta_2"])
+            delta_3_list.append(metrics["delta_3"])
+
+        mean_abs_rel = float(np.mean(abs_rel_list))
+        mean_rmse = float(np.mean(rmse_list))
+        mean_delta_1 = float(np.mean(delta_1_list))
+        mean_delta_2 = float(np.mean(delta_2_list))
+        mean_delta_3 = float(np.mean(delta_3_list))
 
     # 5. Mesh Reconstruction (TSDF Fusion)
     if args.tsdf:
         print("\n>> Starting Mesh Reconstruction (TSDF Fusion)...")
         # Extract intrinsics for TSDF (scaled to model resolution)
-        K_scaled = l.rescale_intrinsics(l.get_intrinsics(), l.width, l.height, target_w, target_h)
+        K_scaled = l.rescale_intrinsics(
+            l.get_intrinsics(), l.width, l.height, target_w, target_h
+        )
         print("↓↓↓ Original K ↓↓↓")
         for row in l.get_intrinsics():
             print("[ " + "  ".join(f"{v:8.3f}" for v in row) + " ]")
@@ -272,58 +287,114 @@ def run_multi_view_pipeline(args):
             colors=rgbimg,
             intrinsics=K_scaled,
             cam_poses=cams2world,
-            masks=valid_masks if getattr(args, 'mask_background', False) else None,
+            masks=valid_masks if getattr(args, "mask_background", False) else None,
             voxel_length=args.tsdf_voxel,
             sdf_trunc=args.tsdf_voxel * 4,
-            depth_trunc=args.tsdf_depth_max
+            depth_trunc=args.tsdf_depth_max,
         )
-        
+
         # Post-process the TSDF mesh
         print("   Refining TSDF mesh...")
         refined_tsdf_mesh = pp.postprocess_mesh(tsdf_mesh)
-        
-        # BPA Method
-        print("   Reconstructing mesh using BPA...")
-        # Apply statistical outlier removal to point cloud before BPA
-        cl, ind = tsdf_pcd.remove_statistical_outlier(nb_neighbors=150, std_ratio=1.5)
-        filtered_pcd = tsdf_pcd.select_by_index(ind)
-        
-        bpa_mesh = pp.reconstruct_bpa_mesh(filtered_pcd, args.tsdf_voxel)
-        print("   Refining BPA mesh...")
-        refined_bpa_mesh = pp.postprocess_mesh(bpa_mesh)
+
+        # # BPA Method
+        # print("   Reconstructing mesh using BPA...")
+        # # Apply statistical outlier removal to point cloud before BPA
+        # cl, ind = tsdf_pcd.remove_statistical_outlier(nb_neighbors=150, std_ratio=1.5)
+        # filtered_pcd = tsdf_pcd.select_by_index(ind)
+        # 
+        # bpa_mesh = pp.reconstruct_bpa_mesh(filtered_pcd, args.tsdf_voxel)
+        # print("   Refining BPA mesh...")
+        # refined_bpa_mesh = pp.postprocess_mesh(bpa_mesh)
 
         # Export Meshes
-        pp.export_mesh_obj_fixed(refined_tsdf_mesh, os.path.join(output_dir, "tsdf_volume_final.obj"))
-        pp.export_mesh_glb_fixed(refined_tsdf_mesh, os.path.join(output_dir, "tsdf_volume_final.glb"))
-        
-        pp.export_mesh_obj_fixed(refined_bpa_mesh, os.path.join(output_dir, "tsdf_bpa_final.obj"))
-        pp.export_mesh_glb_fixed(refined_bpa_mesh, os.path.join(output_dir, "tsdf_bpa_final.glb"))
+        pp.export_mesh_obj_fixed(
+            refined_tsdf_mesh, os.path.join(output_dir, "tsdf_volume_final.obj")
+        )
+        pp.export_mesh_glb_fixed(
+            refined_tsdf_mesh, os.path.join(output_dir, "tsdf_volume_final.glb")
+        )
+
+        # pp.export_mesh_obj_fixed(
+        #     refined_bpa_mesh, os.path.join(output_dir, "tsdf_bpa_final.obj")
+        # )
+        # pp.export_mesh_glb_fixed(
+        #     refined_bpa_mesh, os.path.join(output_dir, "tsdf_bpa_final.glb")
+        # )
 
         # Reporting
         area_tsdf = utils.compute_surface_area(pp.open3d_to_trimesh(refined_tsdf_mesh))
-        area_bpa = utils.compute_surface_area(pp.open3d_to_trimesh(refined_bpa_mesh))
-        
+
         print("\n" + "=" * 40)
         print("Mesh Surface Area Report (cm^2):")
         print(f"  [TSDF Volume] Final: {area_tsdf:.2f}")
-        print(f"  [BPA Method]  Final: {area_bpa:.2f}")
         print("=" * 40)
 
         # Export Summary CSV
-        header = ["model", "metric_method", "scale_factor", "offset", "TSDF_area", "BPA_area"]
-        
+        elapsed_time = time.time() - start_time
+        header = [
+            "model",
+            "metric_method",
+            "scaling_mode",
+            "scale_factor",
+            "offset",
+            "TSDF_area",
+            "mean_abs_rel",
+            "mean_rmse",
+            "mean_delta_1",
+            "mean_delta_2",
+            "mean_delta_3",
+            "execution_time",
+        ]
+
         # Format lists to string for CSV cell compatibility
-        scale_val = str(csv_scale_factor) if isinstance(csv_scale_factor, list) else csv_scale_factor
+        scale_val = (
+            str(csv_scale_factor)
+            if isinstance(csv_scale_factor, list)
+            else csv_scale_factor
+        )
         offset_val = str(csv_offset) if isinstance(csv_offset, list) else csv_offset
-        
-        row = [args.model, getattr(args, 'metric_method', 'none'), scale_val, offset_val, round(area_tsdf, 3), round(area_bpa, 3)]
+
+        model_name = args.model
+        if args.model == "pow3r":
+            model_name = (
+                "pow3r_c2f" if getattr(args, "use_c2f", False) else "pow3r_no_c2f"
+            )
+
+        scaling_mode = getattr(args, "scaling_mode", "global")
+        row = [
+            model_name,
+            getattr(args, "metric_method", "none"),
+            scaling_mode,
+            scale_val,
+            offset_val,
+            round(area_tsdf, 3),
+            round(mean_abs_rel, 6),
+            round(mean_rmse, 6),
+            round(mean_delta_1, 6),
+            round(mean_delta_2, 6),
+            round(mean_delta_3, 6),
+            round(elapsed_time, 2),
+        ]
         utils.export_csv(os.path.join(output_dir, "results.csv"), [header, row])
 
     # Save visualizations
     if known_depths:
         # utils.save_combined_depth_comparison(known_depths, pred_depths, output_dir)
-        rel_error_pcts = utils.save_conf_map(rgbimg, pred_depths_raw, confs, known_depths, pred_depths, output_dir, rgb_paths=rgb_paths)
-        for i in range(len(rel_error_pcts)):
+        rel_error_pcts = utils.save_conf_map(
+            rgbimg,
+            pred_depths_raw,
+            confs,
+            known_depths,
+            pred_depths,
+            output_dir,
+            rgb_paths=rgb_paths,
+        )
+        from common.evaluation import compute_depth_metrics
+        per_view_header = ["view_index", "image_name", "abs_rel", "rmse", "delta_1", "delta_2", "delta_3"]
+        per_view_rows = []
+
+        for i in range(len(known_depths)):
             # Convert mask to boolean to filter valid pixels
             is_valid = valid_masks[i] > 0
             if np.any(is_valid):
@@ -332,5 +403,40 @@ def run_multi_view_pipeline(args):
             else:
                 masked_rel_error = 0.0
             print(f"Average Relative Error in View {i} (%): {masked_rel_error:.2f}%")
-    
+
+            # Evaluate with standard monocular depth paper metrics
+            metrics = compute_depth_metrics(pred_depths[i], known_depths[i], valid_masks[i])
+            print(f"  Evaluation Metrics (View {i}):")
+            print(f"    Abs Rel: {metrics['abs_rel']:.4f}")
+            print(f"    RMSE:    {metrics['rmse']:.4f} m")
+            print(f"    delta_1 (d < 1.25):   {metrics['delta_1']:.4f}")
+            print(f"    delta_2 (d < 1.25^2): {metrics['delta_2']:.4f}")
+            print(f"    delta_3 (d < 1.25^3): {metrics['delta_3']:.4f}")
+
+            # Append to per-view CSV data
+            img_name = os.path.basename(rgb_paths[i]) if i < len(rgb_paths) else f"view_{i}"
+            per_view_rows.append([
+                i,
+                img_name,
+                round(metrics["abs_rel"], 6),
+                round(metrics["rmse"], 6),
+                round(metrics["delta_1"], 6),
+                round(metrics["delta_2"], 6),
+                round(metrics["delta_3"], 6),
+            ])
+
+        # Export per-view detailed CSV
+        per_view_csv_path = os.path.join(output_dir, "per_view_evaluation.csv")
+        utils.export_csv(per_view_csv_path, [per_view_header] + per_view_rows)
+        print(f"  Detailed per-view metrics saved to: {per_view_csv_path}")
+
+        print("\n" + "=" * 40)
+        print("Overall Evaluation Metrics (Average across all views):")
+        print(f"  Abs Rel: {mean_abs_rel:.4f}")
+        print(f"  RMSE:    {mean_rmse:.4f} m")
+        print(f"  delta_1 (d < 1.25):   {mean_delta_1:.4f}")
+        print(f"  delta_2 (d < 1.25^2): {mean_delta_2:.4f}")
+        print(f"  delta_3 (d < 1.25^3): {mean_delta_3:.4f}")
+        print("=" * 40 + "\n")
+
     print(f"\n>> Multi-view reconstruction completed. Results in {output_dir}")

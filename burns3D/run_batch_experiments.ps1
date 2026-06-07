@@ -51,25 +51,20 @@ foreach ($subdir in $subdirs) {
     Write-Host "Path: $input_dir" -ForegroundColor DarkGray
     Write-Host "========================================================" -ForegroundColor Magenta
 
-    # 1. DUSt3R
-    Write-Host "`n[RECON] Running DUSt3R on $input_dir..." -ForegroundColor Cyan
-    python main.py multi --input_dir $input_dir --model dust3r $fixed_args
+    # Models to evaluate (dust3r, mast3r, pow3r with c2f)
+    $models = @("dust3r", "mast3r", "pow3r")
+    $metricMethods = @("median", "ra_median", "lsf", "ra_lsf", "wra_lsf")
 
-    # 2. MASt3R
-    Write-Host "`n[RECON] Running MASt3R on $input_dir..." -ForegroundColor Cyan
-    python main.py multi --input_dir $input_dir --model mast3r $fixed_args
-
-    # 3. Pow3R without Coarse-to-Fine
-    Write-Host "`n[RECON] Running Pow3R (Single-Pass) on $input_dir..." -ForegroundColor Cyan
-    python main.py multi --input_dir $input_dir --model pow3r $fixed_args
-
-    # 4. Pow3R with Coarse-to-Fine — run all metric_method × scaling_mode combos
-    $metricMethods = @("median", "no_mask_median", "simple_median", "ransac", "weighted_least_squares", "linear_regression")
-    $scalingModes = @("global", "per_view")
-    foreach ($mm in $metricMethods) {
-        foreach ($sm in $scalingModes) {
-            Write-Host "`n[RECON] Running Pow3R (C2F) with $mm / $sm on $input_dir..." -ForegroundColor Cyan
-            python main.py multi --input_dir $input_dir --model pow3r --use_c2f --metric_method $mm --scaling_mode $sm $fixed_args
+    foreach ($model in $models) {
+        foreach ($mm in $metricMethods) {
+            # Build specific args for each model
+            $model_args = @("--model", $model, "--metric_method", $mm, "--scaling_mode", "global")
+            if ($model -eq "pow3r") {
+                $model_args += "--use_c2f"
+            }
+            
+            Write-Host "`n[RECON] Running $model with $mm (global) on $input_dir..." -ForegroundColor Cyan
+            python main.py multi --input_dir $input_dir $model_args $fixed_args
         }
     }
 

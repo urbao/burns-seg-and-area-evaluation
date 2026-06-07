@@ -1,8 +1,8 @@
 import numpy as np
 
-def compute_simple_median_scale_factor(pred_depths, known_depths, masks, confs, min_conf_thre, scaling_mode="global"):
+def compute_ra_median_scale_factor(pred_depths, known_depths, masks, confs, min_conf_thre, scaling_mode="global"):
     """
-    Compute scale factor using a simple median ratio without confidence weighting.
+    Compute scale factor using a simple median ratio with region masks but without confidence weighting.
     
     Args:
         pred_depths: list of predicted depth maps (H, W)
@@ -27,7 +27,7 @@ def compute_simple_median_scale_factor(pred_depths, known_depths, masks, confs, 
         valid_ratios = [r for r in per_view_ratios if r is not None]
         global_median = np.median(valid_ratios) if valid_ratios else 1.0
         final_ratios = [r if r is not None else global_median for r in per_view_ratios]
-        print(f"  [Simple Median] Per-view scale factors: {[f'{r:.4f}' for r in final_ratios]}")
+        print(f"  [RA-Median] Per-view scale factors: {[f'{r:.4f}' for r in final_ratios]}")
         return final_ratios
 
     # Global mode: Pool all valid pixels from all views
@@ -39,8 +39,8 @@ def compute_simple_median_scale_factor(pred_depths, known_depths, masks, confs, 
 
     if all_ratios:
         global_median = np.median(np.concatenate(all_ratios))
-        print(f"  [Simple Median] Final Global Scale Factor: {global_median:.4f}")
+        print(f"  [RA-Median] Final Global Scale Factor: {global_median:.4f}")
         return float(global_median)
     else:
-        print(f"  [Simple Median] Warning: No valid pixels found, using 1.0")
+        print(f"  [RA-Median] Warning: No valid pixels found, using 1.0")
         return 1.0

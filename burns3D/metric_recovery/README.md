@@ -5,12 +5,11 @@ This directory contains different versions of metric scale recovery logic for th
 ## Structure
 
 Each file implements a specific algorithm for recovering the real-world metric scale by comparing predicted depth maps with ground-truth sensor data.
-
-- `median_scaling.py`: Confidence-weighted median ratio.
-- `simple_median_scaling.py`: A baseline median ratio calculation using only masks.
-- `no_mask_median_scaling.py`: A simple median ratio calculation without using masks or confidence.
-- `ransac_scaling.py`: Robust scale estimation using RANSAC to handle outliers.
-- `weighted_least_squares_scaling.py`: Statistical optimization weighted by confidence scores.
+- `median_scaling.py`: Simple median ratio calculation without using masks or confidence weighting.
+- `ra_median_scaling.py`: Region-aware median ratio calculation using region masks.
+- `lsf_scaling.py`: Least Squares Fitting (LSF) scale factor without region masks or confidence weighting.
+- `ra_lsf_scaling.py`: Region-Aware Least Squares Fitting (RA-LSF) using region masks.
+- `wra_lsf_scaling.py`: Weighted Region-Aware Least Squares Fitting (WRA-LSF) using region masks and confidence scores as weights.
 
 ## Scaling Modes
 
