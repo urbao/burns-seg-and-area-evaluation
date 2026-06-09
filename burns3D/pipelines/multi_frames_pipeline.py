@@ -92,14 +92,8 @@ def run_multi_view_pipeline(args):
     focals = scene.get_focals().cpu().detach().numpy()
     cams2world = scene.get_im_poses().cpu().detach().numpy()
 
-    # Extract and normalize confidence maps to [0, 1]
-    raw_confs = to_numpy([c for c in scene.im_conf])
-    confs = []
-    for c in raw_confs:
-        c_min, c_max = c.min(), c.max()
-        norm_c = (c - c_min) / (c_max - c_min) if c_max > c_min else np.ones_like(c)
-        confs.append(norm_c)
-    confs = np.array(confs)
+    # Extract raw confidence maps (no normalization to preserve statistical MLE scaling)
+    confs = np.array(to_numpy([c for c in scene.im_conf]))
 
     # Export Visualizations & Point Cloud
     # Export raw point cloud
@@ -177,36 +171,82 @@ def run_multi_view_pipeline(args):
             )
 
             # Apply scale factor to extracted data
+            # Check if we have both scale and shift (returns a tuple of (scale, shift) or (scale_list, shift_list))
+            if isinstance(metric_scale_factor, tuple):
+                s_factor, t_factor = metric_scale_factor
+                has_shift = True
+            else:
+                s_factor = metric_scale_factor
+                t_factor = 0.0
+                has_shift = False
+
             if scaling_mode == "per_view":
-                print(f"   Applying per-view scale factors...")
-                # metric_scale_factor is a list here
-                pts3d = [p * s for p, s in zip(pts3d, metric_scale_factor)]
-                pred_depths = [
-                    p * s for p, s in zip(pred_depths_raw, metric_scale_factor)
-                ]
-                for i in range(len(cams2world)):
-                    cams2world[i, :3, 3] *= metric_scale_factor[i]
+                print(f"   Applying per-view scale and shift factors...")
+                new_pts3d = []
+                new_pred_depths = []
+                for i in range(len(pts3d)):
+                    s = s_factor[i]
+                    t = t_factor[i] if has_shift else 0.0
+                    p = pts3d[i]
+                    d_raw = pred_depths_raw[i]
+                    c_i = cams2world[i, :3, 3]
+
+                    # Scale translation
+                    cams2world[i, :3, 3] *= s
+
+                    # Apply scale and shift to points along ray direction
+                    ray = p - c_i
+                    ray_norm = np.linalg.norm(ray, axis=-1, keepdims=True)
+                    ray_dir = np.where(ray_norm > 1e-6, ray / ray_norm, 0.0)
+                    
+                    p_new = s * p + t * ray_dir
+                    new_pts3d.append(p_new)
+
+                    # Apply scale and shift to depth map
+                    d_new = np.clip(s * d_raw + t, 0.0, None)
+                    new_pred_depths.append(d_new)
+
+                pts3d = new_pts3d
+                pred_depths = new_pred_depths
 
                 # For reporting/logging, use the median of the per-view factors
-                metric_scale_factor_report = float(np.median(metric_scale_factor))
-
-                csv_scale_factor = [round(s, 6) for s in metric_scale_factor]
-                csv_offset = [0.0] * len(metric_scale_factor)
+                metric_scale_factor_report = float(np.median(s_factor))
+                csv_scale_factor = [round(s, 6) for s in s_factor]
+                csv_offset = [round(t, 6) for t in t_factor] if has_shift else [0.0] * len(s_factor)
             else:
-                # global mode: metric_scale_factor is a float
-                if metric_scale_factor != 1.0:
-                    print(
-                        f"   Applying global scale factor: {metric_scale_factor:.4f}"
-                    )
-                    pts3d = [p * metric_scale_factor for p in pts3d]
-                    pred_depths = [p * metric_scale_factor for p in pred_depths_raw]
-                    cams2world[:, :3, 3] *= metric_scale_factor
-                else:
-                    pred_depths = pred_depths_raw
-                metric_scale_factor_report = float(metric_scale_factor)
+                # global mode
+                s = s_factor
+                t = t_factor
+                print(f"   Applying global scale factor: {s:.4f}, shift: {t:.4f}")
+                
+                new_pts3d = []
+                new_pred_depths = []
+                for i in range(len(pts3d)):
+                    p = pts3d[i]
+                    d_raw = pred_depths_raw[i]
+                    c_i = cams2world[i, :3, 3]
 
-                csv_scale_factor = round(metric_scale_factor, 6)
-                csv_offset = 0.0
+                    # Scale translation
+                    cams2world[i, :3, 3] *= s
+
+                    # Apply scale and shift to points along ray direction
+                    ray = p - c_i
+                    ray_norm = np.linalg.norm(ray, axis=-1, keepdims=True)
+                    ray_dir = np.where(ray_norm > 1e-6, ray / ray_norm, 0.0)
+                    
+                    p_new = s * p + t * ray_dir
+                    new_pts3d.append(p_new)
+
+                    # Apply scale and shift to depth map
+                    d_new = np.clip(s * d_raw + t, 0.0, None)
+                    new_pred_depths.append(d_new)
+
+                pts3d = new_pts3d
+                pred_depths = new_pred_depths
+
+                metric_scale_factor_report = float(s)
+                csv_scale_factor = round(s, 6)
+                csv_offset = round(t, 6)
 
             # Export Visualizations & Point Cloud
             # Export scaled point cloud

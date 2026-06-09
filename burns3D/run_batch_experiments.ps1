@@ -53,7 +53,13 @@ foreach ($subdir in $subdirs) {
 
     # Models to evaluate (dust3r, mast3r, pow3r with c2f)
     $models = @("dust3r", "mast3r", "pow3r")
-    $metricMethods = @("median", "ra_median", "lsf", "ra_lsf", "wra_lsf")
+    $metricMethods = @(
+        "pool_med", "ra_pool_med", 
+        "per_img_med", "ra_per_img_med", 
+        "global_med", "ra_global_med",
+        "lsf", "ra_lsf", "wra_lsf", 
+        "lsfs", "ra_lsfs", "wra_lsfs"
+    )
 
     foreach ($model in $models) {
         foreach ($mm in $metricMethods) {

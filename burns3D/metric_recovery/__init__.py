@@ -1,16 +1,28 @@
-from .median_scaling import compute_median_scale_factor
-from .ra_median_scaling import compute_ra_median_scale_factor
+from .pool_med_scaling import compute_pool_med_scale_factor
+from .per_img_med_scaling import compute_per_img_med_scale_factor
+from .global_med_scaling import compute_global_med_scale_factor
 from .lsf_scaling import compute_lsf_scale_factor
-from .ra_lsf_scaling import compute_ra_lsf_scale_factor
-from .wra_lsf_scaling import compute_wra_lsf_scale_factor
+from .lsfs_scaling import compute_lsfs_scale_factor
 
 # Dictionary to map version names to their respective functions
 RECOVERY_METHODS = {
-    "median": compute_median_scale_factor,
-    "ra_median": compute_ra_median_scale_factor,
-    "lsf": compute_lsf_scale_factor,
-    "ra_lsf": compute_ra_lsf_scale_factor,
-    "wra_lsf": compute_wra_lsf_scale_factor,
+    # 1. Median Methods
+    "pool_med": lambda *args, **kwargs: compute_pool_med_scale_factor(*args, use_mask=False, **kwargs),
+    "ra_pool_med": lambda *args, **kwargs: compute_pool_med_scale_factor(*args, use_mask=True, **kwargs),
+    "per_img_med": lambda *args, **kwargs: compute_per_img_med_scale_factor(*args, use_mask=False, **kwargs),
+    "ra_per_img_med": lambda *args, **kwargs: compute_per_img_med_scale_factor(*args, use_mask=True, **kwargs),
+    "global_med": lambda *args, **kwargs: compute_global_med_scale_factor(*args, use_mask=False, **kwargs),
+    "ra_global_med": lambda *args, **kwargs: compute_global_med_scale_factor(*args, use_mask=True, **kwargs),
+    
+    # 2. Least-Squares Scale-only Methods
+    "lsf": lambda *args, **kwargs: compute_lsf_scale_factor(*args, use_mask=False, use_weights=False, **kwargs),
+    "ra_lsf": lambda *args, **kwargs: compute_lsf_scale_factor(*args, use_mask=True, use_weights=False, **kwargs),
+    "wra_lsf": lambda *args, **kwargs: compute_lsf_scale_factor(*args, use_mask=True, use_weights=True, **kwargs),
+    
+    # 3. Least-Squares Scale + Shift Methods
+    "lsfs": lambda *args, **kwargs: compute_lsfs_scale_factor(*args, use_mask=False, use_weights=False, **kwargs),
+    "ra_lsfs": lambda *args, **kwargs: compute_lsfs_scale_factor(*args, use_mask=True, use_weights=False, **kwargs),
+    "wra_lsfs": lambda *args, **kwargs: compute_lsfs_scale_factor(*args, use_mask=True, use_weights=True, **kwargs),
 }
 
 def get_recovery_method(method_name):

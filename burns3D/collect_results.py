@@ -29,12 +29,19 @@ def get_model_info(row, run_folder_name):
     
     # Extract metric_method from folder name if missing in row
     if not metric_method:
-        for mm in ["wra_lsf", "ra_lsf", "lsf", "ra_median", "median"]:
+        method_candidates = [
+            "wra_lsfs", "ra_lsfs", "lsfs",
+            "wra_lsf", "ra_lsf", "lsf",
+            "ra_pool_med", "pool_med",
+            "ra_per_img_med", "per_img_med",
+            "ra_global_med", "global_med"
+        ]
+        for mm in method_candidates:
             if mm in run_folder_name.lower():
                 metric_method = mm
                 break
         if not metric_method:
-            metric_method = "median"
+            metric_method = "pool_med"
             
     scaling_mode = row.get("scaling_mode", "")
     if not scaling_mode:
